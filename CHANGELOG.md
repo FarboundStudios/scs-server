@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-04
+
+### Added
+
+- `npm run update` installs the latest GitHub release over a zip installation, after checking its checksum. Operator files are kept and replaced files are saved in `data/updates/`.
+- The client's local status names the joined server (`server.host`, `port`, `room`, `url`).
+- Documentation: find which server a player is connected to.
+
+## 1.1.0 - 2026-12-01
 
 ### Added
 

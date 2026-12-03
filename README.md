@@ -4,13 +4,18 @@
 
 Self-hosted multiplayer server for Euro Truck Simulator 2. This source edition
 includes the **HVMP Server Manager**, the game relay, community scripts, addon
-distribution and the discovery adapter for a launcher. Version 1.0.2 supports
+distribution and the discovery adapter for a launcher. Version 1.1.1 supports
 ETS2 1.62.3.3s and works with the
 [HeavyMP Launcher](https://github.com/FarboundStudios/launcher).
 
-**1.0.2** fixes freight job trailers: trailers supplied by the game (lowbeds,
-tankers, curtain siders and other `def/vehicle/trailer/` trailers) and their
-loads are now shared with other players. Players need launcher 1.0.3.
+**1.1.1** adds `npm run update` (see [Updating](#updating)) and documents how to
+find which server a player is on.
+
+**1.1.0** adds independent server instances, portable server packs, optional mod
+slots, server pages for the launcher and a Linux/Docker deployment guide. Use
+launcher 1.0.5 or newer with it. **1.0.2** fixed freight job trailers (lowbeds,
+tankers, curtain siders and other `def/vehicle/trailer/` trailers), which need
+launcher 1.0.3 or newer.
 
 See the [changelog](CHANGELOG.md) for the current development changes.
 
@@ -40,6 +45,24 @@ See the [Docker guide](docs/docker.md) to run the Manager on Linux in a
 container. In **Instances**, use **Import server pack** to create a stopped
 instance directly from a full `.hvmpbackup` file. To export one, open
 **Server packs** on the source instance.
+
+## Updating
+
+From version 1.1.1, an installation made from a release zip updates itself. Stop
+the server, then run:
+
+```sh
+npm run update -- --check   # only tell whether a new version exists
+npm run update              # download and install it
+```
+
+The command downloads the latest release of this repository, checks its SHA-256
+checksum and replaces the files that changed. `.env`, `data/`, `addons/`, logs
+and your own scripts are left as they are. Replaced files, including built-in
+scripts you edited, are saved in `data/updates/`. Files dropped by a newer
+version are not deleted. It runs `npm ci` when dependencies change, and does not
+restart the server. For a Git checkout use `git pull`; in Docker, rebuild the
+image.
 
 ## Manager accounts and roles
 
@@ -128,6 +151,8 @@ client identity. Players who create a different identity have a new one.
 A launcher adds this instance using the Manager's public HTTPS address. The
 API describes one instance and stays available while the game is stopped.
 See [the discovery API and integration example](docs/discovery.md).
+To find which server a player is connected to (tools, bots, your own API), see
+[where is a player connected?](docs/player-location.md).
 
 Players using Steam’s `-homedir` option or a relocated HeavyMP cache need a
 launcher release that includes the compatible ETS2 bridge. If a player sees a

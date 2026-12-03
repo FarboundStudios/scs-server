@@ -1,6 +1,6 @@
 {
   "name": "heavymp-server",
-  "version": "1.0.2",
+  "version": "1.1.1",
   "description": "Self-hosted HeavyMP game server and HVMP Server Manager",
   "author": "HeavyMP.com (Farbound Studios) <https://farboundstudios.com>",
   "license": "SEE LICENSE IN LICENSE",
@@ -15,6 +15,7 @@
     "client": "node client/main.mjs",
     "discover": "node launcher/discover.mjs",
     "test": "node --test test/*.test.mjs",
+    "update": "node --env-file-if-exists=.env server/scripts/update.mjs",
     "console": "node --env-file-if-exists=.env server/scripts/cli.mjs",
     "addons:check": "node --env-file-if-exists=.env server/scripts/addons-check.mjs",
     "load:test": "node server/scripts/load-test.mjs",

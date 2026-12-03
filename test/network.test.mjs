@@ -22,6 +22,7 @@ test('two clients relay real-shaped loopback telemetry, discard stale state, and
   t.after(() => relay.close());
   const common = { host:'127.0.0.1', port:relay.address.port, roomKey, plaintext:true, telemetryPort:0, monitorPort:false };
   const a = await createClient({...common, name:'Alice'}), b = await createClient({...common, name:'Bob'});
+  assert.deepEqual([a.status.server.host,a.status.server.port,a.status.server.url],['127.0.0.1',relay.address.port,'http://127.0.0.1:'+relay.address.port]);
   t.after(() => a.close());
   let bClosed = false; t.after(() => bClosed ? undefined : b.close());
   const udp = dgram.createSocket('udp4'); t.after(() => udp.close());
