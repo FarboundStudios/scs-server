@@ -10,6 +10,7 @@ WORKDIR /opt/heavymp
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
     && install -d -o node -g node /var/lib/heavymp
+COPY CHANGELOG.md ./
 COPY assets ./assets
 COPY scripts ./scripts
 COPY server ./server
