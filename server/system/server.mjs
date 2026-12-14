@@ -27,6 +27,7 @@ import {SpatialIndex} from './spatial.mjs';
 import {Replicator,updateEncodedState} from './replication.mjs';
 import {validRules} from './manager/moderation.mjs';
 import {createCommands} from './commands.mjs';
+import {devToolsSetting,devToolsAllowed} from '../shared/dev-tools.mjs';
 import {canUseStaffVehicles,isStaffVehicle,staffVehicleState} from './staff-vehicles.mjs';
 export const SERVER_VERSION=metadata.version;
 export const SERVER_CAPABILITIES={missions:1,nearbyPlayerInfo:1,phone:1,chat:1,chatChannels:1,vtc:1,interestManagement:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,inGameVehicles:true,collisions:false,traffic:false,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1,mapContent:1};
@@ -51,6 +52,7 @@ export async function createRelay(options={}){
  const localRule=(identity,kind)=>identity&&managerRules.find(r=>r.identity===identity&&r.kind===kind&&r.until>Date.now());
  const localStaff=new Set(options.localStaff??[]);
  const staffOnly=staffOnlySetting(options.staffOnly);
+ const devTools=devToolsSetting(options.devTools);
  if(staffOnly&&!localStaff.size)throw Error('Staff-only mode requires a local staff list.');
  const localPermissions={can:s=>s.staff===true,priority:s=>s.staff===true?1:0};
  function kickSession(s,code,details={}){send(s.socket,{type:'error',code,...details});s.socket.end();setTimeout(()=>s.socket.destroy(),1500).unref?.();}
@@ -116,7 +118,7 @@ export async function createRelay(options={}){
     session.managerConnectedAt=Date.now();session.supportsTraffic=msg.capabilities?.traffic===6;
     session.managerMutedUntil=localRule(identity,'mute')?.until??0;
     replicator.initialize(session);sessions.set(session.id,session);sectorScheduler?.register(session,now);names.set(name.toLowerCase(),session.id);if(identity)identities.set(identity,session.id);publicCache.at=-Infinity;clearTimeout(joinTimer);log('Player joined: '+name);
-    send(socket,{type:'welcome',mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
+    send(socket,{type:'welcome',mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,devTools:devToolsAllowed(devTools,session.staff),tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
    }
    session.lastSeen=now;if(trafficService.handle(session,msg))return;if(msg.type==='network_probe_ack'){if(session.probeAt!==undefined&&msg.token===session.probeToken){session.rttMs=now-session.probeAt;session.probeAt=undefined;}return;}if(msg.type==='ping'){send(socket,{type:'pong',echo:msg.echo});return;}if(dispatcher.handle(session,msg)||phones?.handle(session,msg)||(chat??messages).handle(session,msg))return;
    if((!chat&&msg.type==='chat')||(!phones&&msg.type==='phone_request'))return;

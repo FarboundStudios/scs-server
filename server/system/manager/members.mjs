@@ -31,6 +31,7 @@ const write = {
 };
 export function canUseManagerRoute(access, method, path) {
  if((method==='GET'&&path==='backups/download')||(method==='POST'&&path==='backups/import'))return access?.role==='owner'&&access.pages.includes('backups');
+ if(path==='update'&&['GET','POST'].includes(method))return access?.role==='owner';
  if(['branding/dealer','branding/page'].includes(path)&&['GET','POST'].includes(method))return access?.role==='owner';
  if((method==='GET'&&['me','status','events'].includes(path))||(method==='POST'&&path==='logout'))return Boolean(access);
  if(method==='POST'&&path==='power')return access?.power===true;

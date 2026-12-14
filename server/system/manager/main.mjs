@@ -11,11 +11,13 @@ import {createManagerHttp} from './http.mjs';
 import {ManagerSettings} from './settings.mjs';
 import {ManagerInstances} from './instances.mjs';
 import {ManagerOperations} from './operations.mjs';
+import {ManagerUpdater} from './self-update.mjs';
+import {fileURLToPath} from 'node:url';
 import {communityServer} from '../registry.mjs';
 import {describeInstance} from './discovery.mjs';
 import {dealerBrandingSupported} from '../dealer-branding.mjs';
 import {port as validPort} from '../../shared/protocol.mjs';
-export async function startServerManager(env=process.env,{steamFetch=fetch,manageInstances=true,envFile,cookieScope=''}={}){
+export async function startServerManager(env=process.env,{steamFetch=fetch,manageInstances=true,envFile,cookieScope='',restart=null}={}){
  const config=await managerConfig(env),legacyLogs=join(config.directory,'manager','logs');
  const directory=await prepareLogDirectory(resolve(env.LOG_DIR??'logs'),legacyLogs);
  const logs=new ManagerLogs({directory});await logs.open();
@@ -46,7 +48,11 @@ export async function startServerManager(env=process.env,{steamFetch=fetch,manag
   primary:{...advertised,origin,port:listenPort,folder:resolve('.'),supervisor,power:(action,actor)=>web.power(action,actor)},
   startManager:(childEnv,options)=>startServerManager(childEnv,{...options,manageInstances:false,steamFetch})
  }):null;
- try{web=await createManagerHttp({host:env.HOST??'127.0.0.1',port:listenPort,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory:config.directory,discovery,instances,logo,dealerEnabled:dealerBrandingSupported(env),identity:{id:advertised.id,name:advertised.name,port:listenPort}});}
+ // Only the primary Manager owns the installation folder.
+ const running=()=>instances?instances.list().items.filter(item=>['running','starting'].includes(item.state)).map(item=>item.id)
+  :['running','starting'].includes(supervisor.state)?[advertised.id]:[];
+ const updater=manageInstances?new ManagerUpdater({root:fileURLToPath(new URL('../../../',import.meta.url)),logs,running,restart}):null;
+ try{web=await createManagerHttp({updater,host:env.HOST??'127.0.0.1',port:listenPort,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory:config.directory,discovery,instances,logo,dealerEnabled:dealerBrandingSupported(env),identity:{id:advertised.id,name:advertised.name,port:listenPort}});}
  catch(error){await Promise.allSettled([operations?.close(),supervisor.close(),logs.close()]);throw error;}
  if(instances)try{await instances.open();}catch{
   logs.record('Instance registry could not be read. Check instances/instances.json.','error','manager');
@@ -55,5 +61,6 @@ export async function startServerManager(env=process.env,{steamFetch=fetch,manag
  logs.record('HVMP Server Manager available at '+origin+'/manager/','info','manager');
  const stdin=chunk=>{if(supervisor.child?.stdin.writable)supervisor.child.stdin.write(chunk);};if(manageInstances)process.stdin.on('data',stdin);
  let stopped=false;async function close(){if(stopped)return;stopped=true;if(manageInstances)process.stdin.off('data',stdin);await web.close();await instances?.close();await operations?.close();await supervisor.close();await logo.lock.tail;await logs.close();}
- return {web,supervisor,auth,logs,instances,backups:operations?.backups,close};
+ const resume=id=>instances?instances.power({id,action:'start',confirm:true},'update'):web.power('start','update');
+ return {web,supervisor,auth,logs,instances,backups:operations?.backups,resume,close};
 }

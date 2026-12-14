@@ -24,6 +24,7 @@ import {appearanceSegments,segmentId} from '../server/shared/trailer-chain.mjs';
 import {validChatMessage,chatForViewer,chatPacket,repairPacket} from '../server/shared/chat.mjs';
 import {decodeCompact,encodeCompact,compactHasAnimation} from '../server/shared/compact.mjs';
 import {MotionBuffer} from './smoothing.mjs';
+import {devToolsPacket} from '../server/shared/dev-tools.mjs';
 import {playerIdentity} from './identity.mjs';
 import {describeRefusal,FATAL_REFUSALS} from '../server/shared/refusals.mjs';
 import {MAX_NEARBY_PLAYERS,MAX_SERVER_PLAYERS} from '../server/shared/limits.mjs';
@@ -53,7 +54,7 @@ export async function createClient(config) {
   const worldReady = () => !standaloneMap || mapReady;
   let socket, stopped = false, welcomed = false, retryTimer, delay = 1000;
   let latest = null, telemetryAt = 0, seq = 0, lastSnapshot = 0, lastServer = 0, pingAt = 0;
-  let vehicleSequence = 0,audioAt=0,sentStateMeta=null,lastUploadAt=-Infinity,uploadHz=20,staffPolicyAt=-Infinity;
+  let vehicleSequence = 0,audioAt=0,sentStateMeta=null,lastUploadAt=-Infinity,uploadHz=20,staffPolicyAt=-Infinity,devToolsAt=-Infinity;
   const remotePlayers=new Map(),motion=new MotionBuffer(),downAssemblies=new Map(),gameConfigurations=new Map();
   const uuid=id=>typeof id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(id);
   let localAppearance=null,sentAppearance=null,appearanceEnabled=false,appearanceAt=0,gameConfigAt=0;
@@ -241,7 +242,7 @@ export async function createClient(config) {
         const moduleList=msg.modules;
         phoneEnabled=moduleList?.schema===1 ? moduleList.phone===true : msg.capabilities?.phone!==0&&msg.capabilities?.phone!==false;
         classicChatEnabled=moduleList?.schema===1&&moduleList.classicChat===true;
-        status.zoneCompatible=msg.capabilities?.noCollisionZones===1;status.collisionZones=null;status.connected = true; status.collisions=msg.capabilities?.collisions===true; status.id = msg.id; status.steamId = typeof msg.steamId === 'string' ? msg.steamId : null; status.ban = null; status.error = null; publish();
+        status.zoneCompatible=msg.capabilities?.noCollisionZones===1;status.collisionZones=null;status.connected = true; status.collisions=msg.capabilities?.collisions===true; status.devTools=msg.devTools===true; status.id = msg.id; status.steamId = typeof msg.steamId === 'string' ? msg.steamId : null; status.ban = null; status.error = null; publish();
         appearanceEnabled=msg.capabilities?.vehicleConfiguration===1;sentAppearance=null;trailerEnabled=msg.capabilities?.trailerConfiguration===1;sentTrailer=null;
         cargoEnabled=msg.capabilities?.trailerCargoConfiguration===1;status.serverVersion=msg.serverVersion??null;
         chainEnabled=msg.capabilities?.trailerChainConfiguration===1;status.chainCompatible=chainEnabled;
@@ -289,7 +290,7 @@ export async function createClient(config) {
       }
     });
     socket.once('close', () => {
-      traffic.disconnect();phoneComms.disconnect();dispatchTransport.disconnect();welcomed = false; phoneEnabled=false;classicChatEnabled=false;status.chat=[];phoneNotifications.length=0;status.collisionZones=null;status.zoneCompatible=false;status.connected = false; status.collisions=false; status.staffVehicles=false; status.id = null; status.players = []; publish();
+      traffic.disconnect();phoneComms.disconnect();dispatchTransport.disconnect();welcomed = false; phoneEnabled=false;classicChatEnabled=false;status.chat=[];phoneNotifications.length=0;status.collisionZones=null;status.zoneCompatible=false;status.connected = false; status.collisions=false; status.staffVehicles=false; status.devTools=false; status.id = null; status.players = []; publish();
       status.world=null;status.worldCompatible=false;status.hornCompatible=false;
       pendingRepair=null;status.chatCompatible=false;status.vtc=null;remotePlayers.clear();motion.clear();gameConfigurations.clear();downAssemblies.clear();
       configurations.clear();trailerConfigurations.clear();sentAppearance=null;appearanceEnabled=false;sentTrailer=null;trailerEnabled=false;cargoEnabled=false;
@@ -326,6 +327,7 @@ export async function createClient(config) {
        udp.send(access,port(config.vehiclePort,34063),'127.0.0.1');
       }
       const target=port(config.vehiclePort,34063);
+      if(now-devToolsAt>=500){devToolsAt=now;udp.send(devToolsPacket(welcomed?status.devTools===true:null,vehicleSequence),target,'127.0.0.1');}
       if(status.deltaCompatible)updateRemoteView(now);
       if(latest)status.players.sort((a,b)=>!a.state?1:!b.state?-1:(a.state.x-latest.x)**2+(a.state.z-latest.z)**2-((b.state.x-latest.x)**2+(b.state.z-latest.z)**2));
       const worldStatus = activeMap ? status : {...status,connected:false,players:[],world:null,collisions:false,collisionZones:null};

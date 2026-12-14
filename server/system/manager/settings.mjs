@@ -6,6 +6,7 @@ const flag=(key,label,group,value)=>({key,label,group,type:'select',options:['tr
 export const SETTINGS=[
  {key:'ROOM',label:'Room name',group:'Access',type:'text',default:'HeavyMP',pattern:/^[A-Za-z0-9_-]{1,32}$/},
  number('MAX_PLAYERS','Maximum players','Access',2,5000,5000),flag('STAFF_ONLY','Staff-only access','Access',false),
+ {key:'DEV_TOOLS',label:'In-game console and developer keys',group:'Access',type:'select',options:['off','staff','all'],default:'off'},
  {...flag('ALLOW_OPTIONAL_MODS','Allow optional player mods','Access',false),ownerOnly:true},
  number('TICK_HZ','Tick rate (Hz)','Synchronization',10,1000,20),number('MAX_NEARBY_PLAYERS','Nearby players','Synchronization',1,32,32),
  number('SYNC_RADIUS','Synchronization radius (m)','Synchronization',200,3000,1000),number('GRID_CELL_SIZE','Sector size (m)','Synchronization',50,4000,250),
