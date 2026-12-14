@@ -1,4 +1,8 @@
+import {fileURLToPath} from 'node:url';
 import {cleanLog} from './logger.mjs';
+import {RESTART_CODE,startupEnvFile,superviseRestarts} from './restart.mjs';
+
+const fileEnv = startupEnvFile();
 
 try {
   const enabled = String(process.env.MANAGER_ENABLED ?? 'true').trim().toLowerCase();
@@ -7,8 +11,18 @@ try {
     await import('./game-main.mjs');
   } else {
     const {startServerManager} = await import('./manager/main.mjs');
-    const manager = await startServerManager();
-    let stopping = false;
+    let stopping = false, manager;
+    const restart = async resume => {
+      if (stopping) return;
+      stopping = true;
+      await manager.close().catch(error => console.error('[HVMP Server Manager] ' + cleanLog(error)));
+      process.stdin.pause();
+      if (process.env.HVMP_SHIM && process.send) process.send({type: 'hvmp-restart', resume}, () => process.exit(RESTART_CODE));
+      else process.exitCode = await superviseRestarts({script: fileURLToPath(import.meta.url), fileEnv, resume});
+    };
+    const resume = JSON.parse(process.env.HVMP_RESUME || '[]');
+    delete process.env.HVMP_RESUME;
+    manager = await startServerManager(process.env, {restart});
     const stop = async () => {
       if (stopping) return;
       stopping = true;
@@ -20,8 +34,9 @@ try {
         process.stdin.pause();
       }
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+    for (const id of resume) await manager.resume(id).catch(() => console.error('[HVMP Server Manager] Could not start ' + cleanLog(id) + ' again.'));
   }
 } catch (error) {
   console.error('[Error] Startup failed: ' + cleanLog(error));

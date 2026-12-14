@@ -61,7 +61,9 @@ checksum and replaces the files that changed. `.env`, `data/`, `addons/`, logs
 and your own scripts are left as they are. Replaced files, including built-in
 scripts you edited, are saved in `data/updates/`. Files dropped by a newer
 version are not deleted. It runs `npm ci` when dependencies change, and does not
-restart the server. For a Git checkout use `git pull`; in Docker, rebuild the
+restart the server. Owners can also use **Update now** in the Server Manager:
+it installs the same release, restarts the Manager and starts the servers that were
+running. For a Git checkout use `git pull`; in Docker, rebuild the
 image.
 
 ## Manager accounts and roles

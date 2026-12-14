@@ -13,9 +13,9 @@ import {DEALER_ICON_BYTES,DEFAULT_DEALER_NAME,dealerBrandingFile,dealerName,read
 import {join} from 'node:path';
 import {atomicJson,readJson,SerialStore} from './storage.mjs';
 const assets=new Map();for(const [path,type]of [['index.html','text/html; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['style.css','text/css; charset=utf-8'],['taste-motion.css','text/css; charset=utf-8'],['hvmp-mark.svg','image/svg+xml'],['font-manrope.ttf','font/ttf'],['font-manrope-OFL.txt','text/plain; charset=utf-8'],['taste-LICENSE.txt','text/plain; charset=utf-8'],['staff-badge.svg','image/svg+xml']])assets.set('/manager/'+path,{type,path});
-for(const path of ['instance-api.mjs','server-picture.mjs','road-map.mjs','map-coordinates.mjs','map-cities.json','live-feed.mjs','admin.mjs','admin-ui.mjs','addon-order-view.mjs','settings-view.mjs','page-search.mjs','advice-model.mjs','text-format.mjs','guide-ui.mjs','drafts.mjs'])assets.set('/manager/'+path,{type:path.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8',path});
+for(const path of ['instance-api.mjs','update-view.mjs','server-picture.mjs','road-map.mjs','map-coordinates.mjs','map-cities.json','live-feed.mjs','admin.mjs','admin-ui.mjs','addon-order-view.mjs','settings-view.mjs','page-search.mjs','advice-model.mjs','text-format.mjs','guide-ui.mjs','drafts.mjs'])assets.set('/manager/'+path,{type:path.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8',path});
 const errors={access_denied:'This Steam account is not authorized for this server.',invalid_login:'Sign-in expired. Please try again.',invalid_assertion:'Steam sign-in could not be verified.',invalid_nonce:'Steam sign-in expired. Please try again.',steam_unavailable:'Steam is temporarily unavailable.',manager_admins_missing:'No administrators configured. Add SteamID64 accounts to this instance’s manager-access.json.',manager_origin_unavailable:'The server is still starting. Please try again shortly.'};
-export async function createManagerHttp({host='0.0.0.0',port,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory,discovery,instances,logo,dealerEnabled=false,identity}){
+export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory,discovery,instances,logo,dealerEnabled=false,identity}){
  const staticFiles=new Map();for(const [key,a]of assets)staticFiles.set(key,{type:a.type,body:await readServerAsset('manager/assets/'+a.path)});
  const live=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false}),livePeers=new Map();
  const streams=new Set(),connections=new Set(),rates=new Map();let closing=false;
@@ -119,6 +119,7 @@ export async function createManagerHttp({host='0.0.0.0',port,auth,supervisor,log
   if(req.method==='GET'&&route==='access')return members?json(res,200,members.list()):json(res,503,{error:'access_unavailable'});
   if(req.method==='GET'&&url.pathname==='/manager/api/map'){try{return json(res,200,await managerMap(mapDirectory));}catch{return json(res,400,{error:'invalid_map_config'});}}
   if(req.method==='GET'&&url.pathname==='/manager/api/settings')return settings?json(res,200,await settings.get()):json(res,503,{error:'settings_unavailable'});
+  if(req.method==='GET'&&route==='update')return updater&&!scope?json(res,200,await updater.status()):json(res,503,{error:'update_unavailable'});
   if(req.method==='GET'&&route==='branding')return json(res,200,logo.metadata());
   if(req.method==='GET'&&route==='branding/page')return json(res,200,await readPage());
   if(req.method==='GET'&&route==='branding/logo')return logo.image?png(req,res,logo.image,'no-store'):json(res,404,{error:'not_found'});
@@ -254,6 +255,12 @@ export async function createManagerHttp({host='0.0.0.0',port,auth,supervisor,log
    const route=url.pathname.replace('/manager/api/','');if(Object.hasOwn(routes,route)){const result=await routes[route]();operations.guidance?.invalidate();return json(res,200,result);}
   }
   if(url.pathname==='/manager/api/settings'){if(!settings)return json(res,503,{error:'settings_unavailable'});try{const result=await settings.save(data,session.profile.steamId);operations?.guidance?.invalidate();return json(res,200,result);}catch(e){const codes=['invalid_setting','invalid_settings','setting_not_editable','setting_overridden','settings_busy','settings_conflict','env_invalid','env_unsafe','env_unavailable','permission_denied'];return json(res,e.message==='permission_denied'?403:['settings_conflict','settings_busy','setting_overridden'].includes(e.message)?409:400,{error:codes.includes(e.message)?e.message:'settings_write_failed',...(typeof e.field==='string'&&/^[A-Z0-9_]+$/.test(e.field)?{field:e.field}:{})});}}
+  if(route==='update'){
+   if(!updater||scope)return json(res,503,{error:'update_unavailable'});
+   if(data.confirm!==true)return json(res,400,{error:'invalid_action'});
+   try{return json(res,200,await updater.apply(session.profile.steamId));}
+   catch(e){return json(res,e.message==='update_busy'?409:500,{error:e.message});}
+  }
   if(url.pathname==='/manager/api/logout'){await logs.audit(session.profile.steamId,'session.logout');res.setHeader('Set-Cookie',auth.logout(req.headers.cookie));return json(res,200,{ok:true});}
   if(url.pathname==='/manager/api/power'){
    if(!['start','restart','stop','kill'].includes(data.action)||data.confirm!==true)return json(res,400,{error:'invalid_action'});
