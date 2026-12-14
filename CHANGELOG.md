@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.2 - 2026-12-14
+
+### Added
+
+- **Update now** in the Server Manager: owners install the latest release in one click. The Manager restarts on its own and starts the servers that were running. Git checkouts and Docker images are still updated with their own tools.
+- A **Changelog** page in the Server Manager.
+- `DEV_TOOLS=off|staff|all` allows or blocks the ETS2 console and developer keys for connected players. It only takes effect with a HeavyMP client that supports it; HeavyMP Launcher 1.0.5 ignores it.
+
+### Upgrading
+
+- From 1.1.1, stop the server and run `npm run update` once. Later versions can be installed from the Server Manager.
+
 ## 1.1.1 - 2026-12-04
 
 ### Added

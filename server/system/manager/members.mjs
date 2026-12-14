@@ -2,7 +2,7 @@ import {join} from 'node:path';
 import {STEAM_ID} from './config.mjs';
 import {atomicJson,readJson,SerialStore} from './storage.mjs';
 
-const common = ['overview','players','map','performance'];
+const common = ['overview','players','map','performance','changelog'];
 const rolePages = {
  owner: [...common,'console','logs','chat','moderation','addons','scripts','backups','automation','audit','settings','help','access','instances'],
  administrator: [...common,'console','logs','chat','moderation','addons','scripts','backups','automation','audit','settings','help'],
@@ -20,7 +20,7 @@ export function managerAccess(role) {
  return Object.hasOwn(accessByRole,role)?accessByRole[role]:null;
 }
 
-const read = {me:'overview',status:'overview',events:'overview',map:'map',settings:'settings',branding:'settings','branding/logo':'settings',guidance:'help',scripts:'scripts',addons:'addons',backups:'backups',automation:'automation',moderation:'moderation',audit:'audit',diagnostics:'performance',chat:'chat',logs:'logs',access:'access',instances:'instances'};
+const read = {changelog:'changelog',me:'overview',status:'overview',events:'overview',map:'map',settings:'settings',branding:'settings','branding/logo':'settings',guidance:'help',scripts:'scripts',addons:'addons',backups:'backups',automation:'automation',moderation:'moderation',audit:'audit',diagnostics:'performance',chat:'chat',logs:'logs',access:'access',instances:'instances'};
 const write = {
   logout:'overview', access:'access', settings:'settings', console:'console', kick:'moderation', moderation:'moderation',
   'branding/logo':'settings','branding/remove':'settings',

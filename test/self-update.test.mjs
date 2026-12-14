@@ -69,3 +69,11 @@ test('the parent process respawns on restart requests and keeps the running list
  assert.equal(await superviseRestarts({script,fileEnv:{},resume:['first'],execArgv:[]}),3);
  assert.deepEqual((await readFile(seen,'utf8')).trim().split('\n'),['["first"]','["again"]']);
 });
+
+test('every role can read the changelog, shipped with the release notes of this version',async()=>{
+ for(const role of ['owner','administrator','operator','moderator','viewer'])assert.equal(canUseManagerRoute(managerAccess(role),'GET','changelog'),true,role);
+ const {changelogMarkup}=await import('../server/system/manager/assets/changelog-view.mjs');
+ const [markdown,manifest]=await Promise.all(['../CHANGELOG.md','../package.json'].map(path=>readFile(new URL(path,import.meta.url),'utf8')));
+ const {version}=JSON.parse(manifest),html=changelogMarkup(markdown,version);
+ assert(markdown.includes('## '+version+' '));assert(html.includes('Installed on this server'));assert(!html.includes('<script'));
+});
