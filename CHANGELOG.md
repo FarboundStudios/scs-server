@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3 - 2026-12-15
+
+### Changed
+
+- Support Euro Truck Simulator 2 **1.62.4.2**. Players need HeavyMP Launcher 1.0.7 or later; older launchers do not join this version.
+
 ## 1.1.2 - 2026-12-14
 
 ### Added
