@@ -6,7 +6,7 @@ export const PROFILES=[
  {id:'convoy',title:'Convoy event',description:'Public access with player collisions and AI traffic disabled. Existing missions and addons are preserved.',values:{STAFF_ONLY:'false',PLAYER_COLLISIONS:'false',TRAFFIC_ENABLED:'false',TICK_HZ:'20'}},
  {id:'development',title:'Staff development',description:'Only verified configured staff clients can join. This is not a private invitation list for ordinary community members.',values:{STAFF_ONLY:'true',TRAFFIC_ENABLED:'false',TICK_HZ:'20'}}
 ];
-export const BASIC_SETTINGS=['MAX_PLAYERS','STAFF_ONLY','PLAYER_COLLISIONS','NO_COLLISION_ZONES_ENABLED','TRAFFIC_ENABLED','TRAFFIC_MAX_VEHICLES','TIME_SCALE','LOCAL_CHAT_RADIUS'];
+export const BASIC_SETTINGS=['MAX_PLAYERS','STAFF_ONLY','DEV_TOOLS','PLAYER_COLLISIONS','NO_COLLISION_ZONES_ENABLED','TRAFFIC_ENABLED','TRAFFIC_MAX_VEHICLES','TIME_SCALE','LOCAL_CHAT_RADIUS'];
 export const SEARCH_INTENTS=[
  {id:'intent:public',title:'Let community members join',description:'Open the access setting. Review staff-only access before saving.',terms:'public private access staff join members',page:'settings',key:'STAFF_ONLY'},
  {id:'intent:slots',title:'Change the player limit',description:'Configure how many players can join, within your hosting allowance.',terms:'slots capacity players limit',page:'settings',key:'MAX_PLAYERS'},

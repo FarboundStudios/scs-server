@@ -7,7 +7,7 @@ import {GAME_VERSION} from '../shared/protocol.mjs';
 export const DEALER_ICON_SIZE=512;
 export const DEALER_ICON_BYTES=DEALER_ICON_SIZE**2*4;
 export const DEFAULT_DEALER_NAME='HeavyMP';
-export const dealerBrandingSupported=env=>GAME_VERSION==='1.62.3.3s'&&!env.MAP_MANIFEST;
+export const dealerBrandingSupported=env=>GAME_VERSION==='1.62.4.2'&&!env.MAP_MANIFEST;
 export const dealerBrandingFile=directory=>join(directory,'manager','dealer-branding.json');
 const namePattern=/^[\p{L}\p{N}][\p{L}\p{N} ._&()'\-]{0,23}$/u;
 

@@ -4,8 +4,8 @@
 
 Self-hosted multiplayer server for Euro Truck Simulator 2. This source edition
 includes the **HVMP Server Manager**, the game relay, community scripts, addon
-distribution and the discovery adapter for a launcher. Version 1.1.2 supports
-ETS2 1.62.3.3s and works with the
+distribution and the discovery adapter for a launcher. Version 1.1.3 supports
+ETS2 1.62.4.2 and works with the
 [HeavyMP Launcher](https://github.com/FarboundStudios/launcher).
 
 **1.1.1** adds `npm run update` (see [Updating](#updating)) and documents how to

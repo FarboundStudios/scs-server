@@ -1,6 +1,6 @@
 
 export const PROTOCOL = 1;
-export const GAME_VERSION = '1.62.3.3s';
+export const GAME_VERSION = '1.62.4.2';
 // Snapshots contain up to 32 truck/trailer pairs; ingress stays below 8 KiB.
 export const MAX_LINE = 262144;
 export const isLoopback = host => ['127.0.0.1', '::1'].includes(host);
