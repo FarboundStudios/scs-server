@@ -5,7 +5,7 @@ import {dirname,join,resolve} from 'node:path';
 import {validMapManifest,mapRevision,validMapModule,MAX_ADDON_BYTES} from '../shared/content.mjs';
 import {GAME_VERSION,DEFAULT_MODULE} from '../shared/protocol.mjs';
 import {acceptsOptionalAllowlist} from '../shared/discovery.mjs';
-import {addonName,publicAddonName,addonOrder,inspectAddons} from './addon-inspection.mjs';
+import {addonName,publicAddonName,addonOrder,inspectAddons,addonVehiclePaths} from './addon-inspection.mjs';
 // Cache is private server bookkeeping; only validMapManifest's whitelist is public.
 export async function loadAddonContent(folder,{indexPath,mapModule,dealerBranding=null,reportPath=indexPath?join(dirname(resolve(indexPath)),'addons-report.json'):null,log=()=>{},onHash=()=>{},onReport=()=>{},onOptional=()=>{}}={}){
  const directory=resolve(folder);let entries=[];
@@ -71,6 +71,7 @@ export async function loadAddonContent(folder,{indexPath,mapModule,dealerBrandin
  for(const [path,fingerprint]of fingerprints){const s=await lstat(path);if([s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':')!==fingerprint)throw Error('Archive changed during verification. Restart after copying has finished.');}
  if(reportPath&&changedReport)await atomicJson(reportPath,report);
  onReport(report);if(content)content.addonsReport=report;
+ if(content)Object.defineProperty(content,'vehicleDefinitions',{value:await addonVehiclePaths(inspectionFiles),enumerable:false});
  if(report.conflictCount)log('Add-ons: '+report.conflictCount+' file(s) overridden. See data/addons-report.json.');
  if(report.duplicateArchives?.length)log('Add-ons: '+report.duplicateArchives.length+' duplicate archive(s) detected by SHA-256.');
  if(!report.complete)log('Add-ons: partial conflict scan. See addons-report.json for native archives and index limits.');

@@ -26,7 +26,8 @@ import {decodeCompact,encodeCompact,compactHasAnimation} from '../server/shared/
 import {MotionBuffer} from './smoothing.mjs';
 import {devToolsPacket} from '../server/shared/dev-tools.mjs';
 import {playerIdentity} from './identity.mjs';
-import {describeRefusal,FATAL_REFUSALS} from '../server/shared/refusals.mjs';
+import {describeRefusal,refusalNotice,FATAL_REFUSALS} from '../server/shared/refusals.mjs';
+import {noticePacket} from '../server/shared/notice.mjs';
 import {MAX_NEARBY_PLAYERS,MAX_SERVER_PLAYERS} from '../server/shared/limits.mjs';
 import {validVtcCompany} from '../server/shared/vtc-profile.mjs';
 import {join} from 'node:path';
@@ -52,7 +53,7 @@ export async function createClient(config) {
   const standaloneMap=Boolean(config.mapModule&&config.mapModule!==DEFAULT_MODULE);
   let mapReady=standaloneMap?config.mapReady===true:config.mapReady!==false;status.mapReady=mapReady;
   const worldReady = () => !standaloneMap || mapReady;
-  let socket, stopped = false, welcomed = false, retryTimer, delay = 1000;
+  let socket, stopped = false, welcomed = false, retryTimer, delay = 1000, refusalNotice_ = null;
   let latest = null, telemetryAt = 0, seq = 0, lastSnapshot = 0, lastServer = 0, pingAt = 0;
   let vehicleSequence = 0,audioAt=0,sentStateMeta=null,lastUploadAt=-Infinity,uploadHz=20,staffPolicyAt=-Infinity,devToolsAt=-Infinity;
   const remotePlayers=new Map(),motion=new MotionBuffer(),downAssemblies=new Map(),gameConfigurations=new Map();
@@ -89,7 +90,7 @@ export async function createClient(config) {
     }
     status.error=describeRefusal(msg);
     status.ban=msg.code==='banned'?{scope:msg.scope??'game',until:msg.until??null,reason:msg.reason??null}:null;
-    if(fatalCodes.has(msg.code))stopped=true;
+    if(fatalCodes.has(msg.code)){stopped=true;status.refusal={code:msg.code,reason:typeof msg.reason==='string'?msg.reason.slice(0,200):null};refusalNotice_={text:refusalNotice(msg),sent:0,at:-Infinity};}
     socket?.destroy();publish();
   };
   const publish = () => {
@@ -328,6 +329,7 @@ export async function createClient(config) {
        udp.send(access,port(config.vehiclePort,34063),'127.0.0.1');
       }
       const target=port(config.vehiclePort,34063);
+      if(refusalNotice_&&refusalNotice_.sent<3&&now-refusalNotice_.at>=8000){refusalNotice_.at=now;refusalNotice_.sent++;const packet=noticePacket(refusalNotice_.text,vehicleSequence);if(packet)udp.send(packet,target,'127.0.0.1');}
       if(now-devToolsAt>=500){devToolsAt=now;udp.send(devToolsPacket(welcomed?status.devTools===true:null,vehicleSequence),target,'127.0.0.1');}
       if(status.deltaCompatible)updateRemoteView(now);
       if(latest)status.players.sort((a,b)=>!a.state?1:!b.state?-1:(a.state.x-latest.x)**2+(a.state.z-latest.z)**2-((b.state.x-latest.x)**2+(b.state.z-latest.z)**2));

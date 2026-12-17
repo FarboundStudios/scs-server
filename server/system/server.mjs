@@ -135,6 +135,14 @@ export async function createRelay(options={}){
     if(configTokens<partBytes||assemblyBytes+partBytes>32*1024*1024){assemblyBytes-=oldBytes;metrics.assemblyBytes=assemblyBytes;session[assembly]=null;session[blocked]=msg.revision;session[until]=now+3000+Math.random()*3000;send(socket,{type:'configuration_retry',trailer,afterMs:Math.ceil(session[until]-now)});return;}configTokens-=partBytes;
     const result=acceptAppearancePart(session[assembly],msg,now,trailer);if(!result){assemblyBytes-=oldBytes;metrics.assemblyBytes=assemblyBytes;session[assembly]=null;return fail('configuration_invalid');}session[assembly]=result.pending;assemblyBytes+=(result.pending?.bytes??0)-oldBytes;metrics.assemblyBytes=assemblyBytes;
     if(result.appearance){
+     const unknownVehicle=options.vehiclePolicy?.unknown(result.appearance);
+     if(unknownVehicle){
+      if(options.vehiclePolicy.mode==='replace'){
+       if(now-(session.vehicleReplacedAt??-Infinity)>30000){session.vehicleReplacedAt=now;log(`Replaced ${session.name}: ${trailer?'trailer':'vehicle'} definition not provided by the game or server add-ons: ${unknownVehicle}`);messages.tell(session,`Your modded ${trailer?'trailer':'truck'} is not available on this server: other players see a stock ${trailer?'trailer (or none)':'truck'}.`);}
+       return;
+      }
+      log(`Refused ${session.name}: ${trailer?'trailer':'vehicle'} definition not provided by the game or server add-ons: ${unknownVehicle}`);return fail('vehicle_not_allowed',{reason:unknownVehicle.slice(-120)});
+     }
      if(!trailer&&isStaffVehicle(result.appearance)&&!canUseStaffVehicles(session)){
       
       return fail('staff_vehicle_required');

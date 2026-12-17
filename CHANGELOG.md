@@ -4,6 +4,7 @@
 
 ### Added
 
+- `MOD_VEHICLE_POLICY=kick|replace|off` (default `kick`, also in the Manager settings). A truck or trailer whose definitions are provided neither by the game (ETS2 and ATS archives, DLC included) nor by the enabled add-ons nor by HeavyMP is refused before it is sent to other players, and the player is disconnected with the message "Your truck or trailer uses a mod this server does not provide" and the offending file. This protects the other players, whose game cannot build such a vehicle. The check lists the `def/vehicle` files of ZIP and HashFS add-ons; it is not enforced with `ALLOW_OPTIONAL_MODS=true`, or when an add-on archive cannot be listed (a warning is logged at start). The official lists ship in `server/system/assets/vehicles/`; regenerate them with `scripts/build-vehicle-index.mjs` after a game update. The loopback client also sends the player an in-game message (HMN1 packet, shown by the stock HUD with a compatible plugin) when the server refuses them.
 - American Truck Simulator (beta): a shared list of games (`server/shared/games.mjs`) and a `GAME` setting (`ets2` by default, or `ats`). An ATS server uses game version 1.62.3.2 and the `usa` base map module.
 - A `game` field in server discovery, the welcome message and `/health`; players of another game are refused with `wrong_game`.
 - The Manager instance form lists ETS2 and American Truck Simulator (beta).
