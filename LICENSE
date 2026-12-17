@@ -1,4 +1,4 @@
-MIT License
+HeavyMP Open License (MIT with Attribution)
 
 Copyright (c) 2026 HeavyMP.com (Farbound Studios, https://farboundstudios.com)
 
@@ -9,8 +9,48 @@ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. LICENSE NOTICE. The above copyright notice and this permission notice shall
+   be included in all copies or substantial portions of the Software.
+
+2. ATTRIBUTION ("Built with HeavyMP"). Any software, application, game server,
+   service, website or other product that contains, is derived from, or is built
+   with the Software or a substantial part of it (a "Derived Work") must clearly
+   state, for as long as it is distributed or made available to others:
+
+       Built with HeavyMP - https://heavymp.com
+
+   (the sentence may be translated; the name "HeavyMP" and the address must
+   stay), in each of the following places that exist for the Derived Work:
+
+   a. its README, documentation, or project / download page;
+   b. a place its users see in normal use: the "About" or credits screen of an
+      application, or the public description, website or server page of a
+      game server;
+   c. the announcement of each public release, or of the opening of a server.
+
+   The statement must be easy to read: not hidden, and not smaller than the
+   text around it. An attribution that already appears in the Software must not
+   be removed or weakened. A Derived Work used only privately, and never
+   distributed or made available to anyone outside the person or organization
+   that made it, does not need the statement.
+
+3. NO FALSE CLAIM. A Derived Work must not present itself as the official
+   HeavyMP or as endorsed by HeavyMP or its authors. The name and the logo of
+   HeavyMP are not licensed by this document, except for the statement required
+   by section 2 and plain factual references (for example "compatible with
+   HeavyMP").
+
+4. COMPLIANCE. If you do not comply with these conditions, your rights under
+   this license end automatically. They are reinstated if you correct the
+   failure within 30 days after you become aware of it.
+
+5. THIRD-PARTY COMPONENTS. Components that come from others (for example
+   Electron, the SCS Telemetry SDK, MinHook, fonts and libraries) remain under
+   their own licenses, listed in the folders named "licenses" and in the
+   README, and are not covered by this document.
+
+6. EARLIER COPIES. Copies of earlier versions that were obtained under the MIT
+   License remain under it.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
