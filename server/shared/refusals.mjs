@@ -1,6 +1,6 @@
 // Shared English connection and moderation messages for the launcher and client.
 /** Refus qui arrêtent les tentatives automatiques (une action du joueur ou de l'équipe est nécessaire). */
-export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game']);
+export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','vehicle_not_allowed','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game']);
 
 const utc = value => {
   const date = new Date(value);
@@ -11,6 +11,14 @@ const utc = value => {
  * @param {{ code: string, scope?: string, until?: string|null, reason?: string|null }} refusal
  * @returns {string}
  */
+/** Short text for the in-game HUD (at most about 200 characters). */
+export function refusalNotice(refusal = {}) {
+  const file = typeof refusal.reason === 'string' ? refusal.reason.split('/').slice(-2).join('/').slice(-60) : '';
+  const text = refusal.code === 'vehicle_not_allowed'
+    ? `HeavyMP: you were removed from the server. Your truck or trailer uses a mod this server does not provide${file ? ` (${file})` : ''}. Use a profile without modded vehicles.`
+    : `HeavyMP: ${describeRefusal(refusal)}`;
+  return text.replace(/\s+/g, ' ').trim().slice(0, 200);
+}
 export function describeRefusal({ code, until, reason } = {}) {
   const why = typeof reason === 'string' && reason.trim() ? ` Reason: ${reason.trim().slice(0, 200)}.` : '';
   const end = until && utc(until);
@@ -22,6 +30,7 @@ export function describeRefusal({ code, until, reason } = {}) {
     case 'wrong_game': return 'This server runs a different game than the one you started.';
     case 'staff_only': return 'This server is restricted to this server’s staff.';
     case 'staff_vehicle_required': return 'This vehicle is restricted to this server’s staff. Select a truck or a standard escort vehicle before reconnecting.';
+    case 'vehicle_not_allowed': return `Your truck or trailer uses a mod this server does not provide.${why} Select a profile without modded vehicles, or ask the server owner to add the mod, then reconnect.`;
     case 'server_busy': return 'Server busy. Retrying automatically…';
     case 'identity_in_use': return 'This profile is already connected. Close the other launcher.';
     case 'access_denied': return 'Access denied by the server.';

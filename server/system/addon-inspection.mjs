@@ -2,6 +2,7 @@ import {open,readFile,lstat} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {MAX_ADDON_ORDER_BYTES,optionalSlots} from '../shared/optional-order.mjs';
+import {HashFsArchive} from '../shared/hashfs.mjs';
 
 export const addonName=name=>typeof name==='string'&&/^[\p{L}\p{N}][^/\\\u0000-\u001f\u007f:]{0,179}\.(?:scs|zip)$/iu.test(name);
 // Keep the public .scs contract understood by installed clients. Bytes are not
@@ -73,4 +74,19 @@ export async function inspectAddons(files,{disabled=[],maxPaths=200000,maxConfli
  }
  return {schema:1,order:files.map(f=>f.sourceName),disabled,archives,indexedFiles,mapModules:[...mapModules].sort(),conflictCount,conflicts,duplicateArchives,conflictsTruncated:conflictCount>conflicts.length,complete,
   note:'Later addons have higher priority. File overrides are not necessarily errors. HashFS/ZIP64 and budget-limited indexes are reported as incomplete.'};
+}
+// Lower-case /def/vehicle definitions provided by add-ons. complete=false when an archive could not be listed.
+export async function addonVehiclePaths(files){
+ const paths=new Set();let complete=true;
+ for(const file of files){
+  try{
+   const index=await archiveIndex(file.path);
+   if(index.format==='hashfs'){
+    const archive=await HashFsArchive.open(file.path);
+    try{for(const path of await archive.files('def/vehicle'))paths.add('/'+path.toLowerCase());}finally{await archive.close();}
+   }else if(index.complete){for(const entry of index.paths)if(entry.path.startsWith('def/vehicle/'))paths.add('/'+entry.path);}
+   else complete=false;
+  }catch{complete=false;}
+ }
+ return {paths,complete};
 }
