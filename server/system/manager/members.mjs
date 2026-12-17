@@ -36,6 +36,7 @@ export function canUseManagerRoute(access, method, path) {
  if((method==='GET'&&['me','status','events'].includes(path))||(method==='POST'&&path==='logout'))return Boolean(access);
  if(method==='POST'&&path==='power')return access?.power===true;
  if(method==='POST'&&path.startsWith('guidance/'))return access?.pages.includes('help')===true;
+ if(method==='GET'&&/^map-tiles\/[a-z0-9]{2,12}\/\d{1,4}\/\d{1,4}\/\d{1,4}\.png$/.test(path))return access?.pages.includes('map')===true;
  const table=method==='GET'?read:method==='POST'?write:null;
  if(!table||!Object.hasOwn(table,path))return null;
  return access?.pages.includes(table[path])===true;

@@ -11,6 +11,7 @@ Example response while the game is stopped:
   "schema": 1,
   "service": "HeavyMP",
   "edition": "community",
+  "game": "ets2",
   "id": "community",
   "name": "HeavyMP Community Server",
   "status": "stopped",
@@ -36,6 +37,7 @@ Example response while the game is stopped:
 }
 ```
 
+- `game` is `ets2` (Euro Truck Simulator 2) or, once supported, `ats`. Launchers should treat a missing value as `ets2`.
 - `status` is one of `stopped`, `starting`, `running`, `stopping` or
   `crashed`. The instance can be saved to a launcher list in any state.
 - To discover or request the optional mod allowlist, send `X-HeavyMP-Optional-Allowlist: 1` on the discovery and manifest requests. For compatible launchers, `allowOptionalMods` indicates the running server’s permission, and `optionalOrder` in the manifest provides the approved slots and their revision. Shared archives remain available to older launchers.

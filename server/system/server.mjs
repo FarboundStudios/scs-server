@@ -14,7 +14,8 @@ import metadata from '../../package.json' with {type:'json'};
 import {collisionSetting} from '../shared/collisions.mjs';
 import {createWorldTimeline} from './world.mjs';
 import {decodeCompact} from '../shared/compact.mjs';
-import {PROTOCOL,GAME_VERSION,isLoopback,port,cleanName,validState,validTruck,send,sendSerialized,readLines} from '../shared/protocol.mjs';
+import {gameById,DEFAULT_GAME} from '../shared/games.mjs';
+import {PROTOCOL,GAME_VERSION,DEFAULT_MODULE,isLoopback,port,cleanName,validState,validTruck,send,sendSerialized,readLines} from '../shared/protocol.mjs';
 import {acceptAppearancePart,appearanceHash,appearanceChunks,trailerForPeer} from '../shared/appearance.mjs';
 import {MAX_NEARBY_PLAYERS,MAX_SERVER_PLAYERS} from '../shared/limits.mjs';
 import {canonicalRoom,WEBSOCKET_PATH} from '../shared/branding.mjs';
@@ -40,6 +41,7 @@ const coachModels=new Set(['vehicle.man.lions_24','vehicle.scania.touring_23','v
 export async function createRelay(options={}){
  const capabilities={...SERVER_CAPABILITIES,collisions:collisionSetting(options.collisions),traffic:options.trafficEnabled===true?6:false};
  const content=options.content??null;
+ const game=gameById(options.game)?.id??DEFAULT_GAME;
  const collisionZones=createCollisionZones({enabled:options.noCollisionZonesEnabled??false,catalogue:options.zoneCatalogue,stateTtl:options.stateTtl??1500});capabilities.noCollisionZones=collisionZones.enabled?1:0;
  const host=options.host??'0.0.0.0',listenPort=port(options.port,4443,true),room=canonicalRoom(options.room);
  const maxPlayers=integer(options.maxPlayers??5000,1,MAX_SERVER_PLAYERS,'MAX_PLAYERS'),nearbyLimit=integer(options.nearbyLimit??32,1,MAX_NEARBY_PLAYERS,'MAX_NEARBY_PLAYERS'),radius=integer(options.radius??1000,200,3000,'SYNC_RADIUS'),tickHz=integer(options.tickHz??20,10,1000,'TICK_HZ');
@@ -97,14 +99,14 @@ export async function createRelay(options={}){
   readLines(socket,msg=>{
    if(rejected)return;const now=performance.now();metrics.incomingMessages++;if(now-rateStart>=1000){rateStart=now;count=0;ingress=0;}if(++count>200){socket.destroy();return;}
    if(!session){
-    if(msg.type!=='join'||msg.protocol!==PROTOCOL)return fail('protocol');joinTokens=Math.min(200,joinTokens+(now-joinAt)/10);joinAt=now;if(joinTokens<1)return fail('server_busy');joinTokens--;if(canonicalRoom(msg.room)!==room)return fail('access_denied');if(msg.gameVersion!==GAME_VERSION)return fail('game_version');if((msg.mapRevision??null)!==(content?.revision??null))return fail('map_mismatch');
+    if(msg.type!=='join'||msg.protocol!==PROTOCOL)return fail('protocol');joinTokens=Math.min(200,joinTokens+(now-joinAt)/10);joinAt=now;if(joinTokens<1)return fail('server_busy');joinTokens--;if(canonicalRoom(msg.room)!==room)return fail('access_denied');if((msg.game??DEFAULT_GAME)!==game)return fail('wrong_game');if(msg.gameVersion!==GAME_VERSION)return fail('game_version');if((msg.mapRevision??null)!==(content?.revision??null))return fail('map_mismatch');
     if(msg.optionalModsActive===true){
      if(options.allowOptionalMods!==true)return fail('optional_mods_disabled');
      if(options.optionalOrder&&!options.optionalOrder.slots.length)return fail('optional_mods_disabled');
      if((options.optionalOrder||msg.optionalOrderRevision!==undefined)&&msg.optionalOrderRevision!==options.optionalOrder?.revision)return fail('optional_order_changed');
     }
-    const expectedMapModule=content?.manifest.module??'europe';
-    if((msg.mapModule??'europe')!==expectedMapModule)return fail('map_module_mismatch');
+    const expectedMapModule=content?.manifest.module??DEFAULT_MODULE;
+    if((msg.mapModule??DEFAULT_MODULE)!==expectedMapModule)return fail('map_module_mismatch');
     const name=cleanName(msg.name),identity=identityHash(msg.identity);
     if(!name)return fail('name');
     if(sessions.size>=maxPlayers)return fail('room_full');
@@ -118,7 +120,7 @@ export async function createRelay(options={}){
     session.managerConnectedAt=Date.now();session.supportsTraffic=msg.capabilities?.traffic===6;
     session.managerMutedUntil=localRule(identity,'mute')?.until??0;
     replicator.initialize(session);sessions.set(session.id,session);sectorScheduler?.register(session,now);names.set(name.toLowerCase(),session.id);if(identity)identities.set(identity,session.id);publicCache.at=-Infinity;clearTimeout(joinTimer);log('Player joined: '+name);
-    send(socket,{type:'welcome',mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,devTools:devToolsAllowed(devTools,session.staff),tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
+    send(socket,{type:'welcome',game,mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,devTools:devToolsAllowed(devTools,session.staff),tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
    }
    session.lastSeen=now;if(trafficService.handle(session,msg))return;if(msg.type==='network_probe_ack'){if(session.probeAt!==undefined&&msg.token===session.probeToken){session.rttMs=now-session.probeAt;session.probeAt=undefined;}return;}if(msg.type==='ping'){send(socket,{type:'pong',echo:msg.echo});return;}if(dispatcher.handle(session,msg)||phones?.handle(session,msg)||(chat??messages).handle(session,msg))return;
    if((!chat&&msg.type==='chat')||(!phones&&msg.type==='phone_request'))return;
@@ -160,7 +162,7 @@ export async function createRelay(options={}){
   },65536);
   socket.on('data',chunk=>{ingress+=chunk.length;if(ingress>524288)socket.destroy();});
  };
- const healthSnapshot=()=>({service:'HeavyMP',map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});
+ const healthSnapshot=()=>({service:'HeavyMP',game,map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});
  const server=options.plaintext?net.createServer(accept):http.createServer((request,response)=>{
   response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');const url=new URL(request.url,'http://localhost');
   if(serveMapContent(content,request,response,url,options.optionalOrder))return;

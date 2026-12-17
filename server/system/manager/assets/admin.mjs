@@ -83,7 +83,7 @@ export function createAdminViews({api,esc,panel,empty,metric,num,size,time,getSt
    '<button class="button small danger-quiet" data-instance-delete '+(!item.canDelete?'disabled':'')+'>Delete instance</button>'
   ].join('');
   return '<tr data-instance="'+esc(item.id)+'"><td><strong>'+esc(item.name)+'</strong><small>'+esc(item.id)+'</small></td>'+
-   '<td data-label="Game">ETS2</td><td data-label="Port">'+esc(item.port)+'</td><td data-label="State"><span class="badge '+(running?'good':item.state==='crashed'?'bad':'')+'">'+esc(state)+'</span></td>'+
+   '<td data-label="Game">'+esc(String(item.game||'ets2').toUpperCase())+'</td><td data-label="Port">'+esc(item.port)+'</td><td data-label="State"><span class="badge '+(running?'good':item.state==='crashed'?'bad':'')+'">'+esc(state)+'</span></td>'+
    '<td data-label="Players">'+esc(item.players)+'</td><td data-label="CPU">'+sample(item.cpuPercent,1,' %')+'</td><td data-label="RAM">'+sample(item.rssMb,0,' MB')+'</td><td data-label="Tick time">'+sample(item.tickMs,1,' ms')+'</td><td><div class="row-actions">'+controls+'</div></td></tr>';
  }).join('');}
  const sample=(value,precision,unit)=>Number.isFinite(value)?num(value,precision)+unit:'—';
@@ -99,7 +99,7 @@ export function createAdminViews({api,esc,panel,empty,metric,num,size,time,getSt
   const form='<form id="instance-create" class="panel-body backup-create-form instance-create-fields">'+
    '<label>Server name<input name="name" maxlength="80" required></label>'+
    '<label>Server ID<input name="id" pattern="[a-z0-9][a-z0-9_\\-]{0,31}" maxlength="32" required placeholder="community-convoy"></label>'+
-   '<label>Game<select name="game"><option value="ets2">Euro Truck Simulator 2</option><option value="ats" disabled>American Truck Simulator · native bridge pending</option></select></label>'+
+   '<label>Game<select name="game">'+(data.games??[{id:'ets2',name:'Euro Truck Simulator 2',available:true}]).map(g=>'<option value="'+esc(g.id)+'"'+(g.available?'':' disabled')+'>'+esc(g.name)+(g.experimental?' (beta)':'')+(g.available?'':' · '+esc(g.reason??'not available yet'))+'</option>').join('')+'</select></label>'+
    '<label>Local port<input name="port" type="number" min="1024" max="65535" value="'+esc(data.nextPort)+'" required></label>'+
    '<label class="instance-create-wide">Public HTTPS origin (optional)<input name="publicOrigin" type="url" maxlength="256" placeholder="https://server.example.com"></label>'+
    '<div class="row-actions instance-create-wide"><button class="button primary">Create instance</button></div></form>';

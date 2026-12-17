@@ -5,6 +5,7 @@ import {pipeline} from 'node:stream/promises';
 import {readServerAsset} from '../runtime-assets.mjs';
 import {sameToken} from './auth.mjs';
 import {managerMap} from './map-config.mjs';
+import {mapTile} from './map-tiles.mjs';
 import {managerAccess,canUseManagerRoute} from './members.mjs';
 import {announcementSummary} from '../announcements.mjs';
 import {DISCOVERY_PATH,OPTIONAL_ALLOWLIST_HEADER,SERVER_LOGO_PATH,SERVER_LOGO_LIMIT,acceptsOptionalAllowlist,validLogoHash} from '../../shared/discovery.mjs';
@@ -19,9 +20,9 @@ const readChangelog=async()=>{
  return {version:JSON.parse(manifest).version,markdown};
 };
 const assets=new Map();for(const [path,type]of [['index.html','text/html; charset=utf-8'],['app.js','text/javascript; charset=utf-8'],['style.css','text/css; charset=utf-8'],['taste-motion.css','text/css; charset=utf-8'],['hvmp-mark.svg','image/svg+xml'],['font-manrope.ttf','font/ttf'],['font-manrope-OFL.txt','text/plain; charset=utf-8'],['taste-LICENSE.txt','text/plain; charset=utf-8'],['staff-badge.svg','image/svg+xml']])assets.set('/manager/'+path,{type,path});
-for(const path of ['instance-api.mjs','update-view.mjs','changelog-view.mjs','server-picture.mjs','road-map.mjs','map-coordinates.mjs','map-cities.json','live-feed.mjs','admin.mjs','admin-ui.mjs','addon-order-view.mjs','settings-view.mjs','page-search.mjs','advice-model.mjs','text-format.mjs','guide-ui.mjs','drafts.mjs'])assets.set('/manager/'+path,{type:path.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8',path});
+for(const path of ['instance-api.mjs','update-view.mjs','changelog-view.mjs','server-picture.mjs','road-map.mjs','map-coordinates.mjs','map-cities.json','map-cities-ets2.json','map-cities-ats.json','live-feed.mjs','admin.mjs','admin-ui.mjs','addon-order-view.mjs','settings-view.mjs','page-search.mjs','advice-model.mjs','text-format.mjs','guide-ui.mjs','drafts.mjs'])assets.set('/manager/'+path,{type:path.endsWith('.json')?'application/json; charset=utf-8':'text/javascript; charset=utf-8',path});
 const errors={access_denied:'This Steam account is not authorized for this server.',invalid_login:'Sign-in expired. Please try again.',invalid_assertion:'Steam sign-in could not be verified.',invalid_nonce:'Steam sign-in expired. Please try again.',steam_unavailable:'Steam is temporarily unavailable.',manager_admins_missing:'No administrators configured. Add SteamID64 accounts to this instance’s manager-access.json.',manager_origin_unavailable:'The server is still starting. Please try again shortly.'};
-export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory,discovery,instances,logo,dealerEnabled=false,identity}){
+export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory,discovery,instances,logo,dealerEnabled=false,identity,game='ets2'}){
  const staticFiles=new Map();for(const [key,a]of assets)staticFiles.set(key,{type:a.type,body:await readServerAsset('manager/assets/'+a.path)});
  const live=new WebSocketServer({noServer:true,maxPayload:1024,perMessageDeflate:false}),livePeers=new Map();
  const streams=new Set(),connections=new Set(),rates=new Map();let closing=false;
@@ -123,7 +124,9 @@ export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,s
   if(req.method==='GET'&&route==='status'){observe();return json(res,200,sessionStatus(session,Boolean(scope)));}
   if(req.method==='GET'&&route==='instances')return instances.ready?json(res,200,instances.list()):json(res,503,{error:'instance_registry_unavailable'});
   if(req.method==='GET'&&route==='access')return members?json(res,200,members.list()):json(res,503,{error:'access_unavailable'});
-  if(req.method==='GET'&&url.pathname==='/manager/api/map'){try{return json(res,200,await managerMap(mapDirectory));}catch{return json(res,400,{error:'invalid_map_config'});}}
+  const tilePath=req.method==='GET'?/^\/manager\/api\/map-tiles\/([a-z0-9]{2,12})\/(\d{1,4})\/(\d{1,4})\/(\d{1,4})\.png$/.exec(url.pathname):null;
+  if(tilePath){const image=await mapTile(tilePath[1],Number(tilePath[2]),Number(tilePath[3]),Number(tilePath[4]));if(!image){res.writeHead(404,{'content-type':'text/plain'});return res.end('not found');}res.writeHead(200,{'content-type':'image/png','content-length':image.length,'cache-control':'private, max-age=3600'});return res.end(image);}
+  if(req.method==='GET'&&url.pathname==='/manager/api/map'){try{return json(res,200,await managerMap(mapDirectory,game));}catch{return json(res,400,{error:'invalid_map_config'});}}
   if(req.method==='GET'&&url.pathname==='/manager/api/settings')return settings?json(res,200,await settings.get()):json(res,503,{error:'settings_unavailable'});
   if(req.method==='GET'&&route==='changelog')return json(res,200,await readChangelog());
   if(req.method==='GET'&&route==='update')return updater&&!scope?json(res,200,await updater.status()):json(res,503,{error:'update_unavailable'});

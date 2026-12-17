@@ -1,6 +1,10 @@
 
 export const PROTOCOL = 1;
-export const GAME_VERSION = '1.62.4.2';
+import { gameIdFromEnv, gameVersionOf, defaultModuleOf } from './games.mjs';
+// One game per process: the GAME setting (default ets2) decides the version and the base map module.
+const ACTIVE_GAME = gameIdFromEnv(typeof process === 'object' ? process.env : {});
+export const GAME_VERSION = gameVersionOf(ACTIVE_GAME);
+export const DEFAULT_MODULE = defaultModuleOf(ACTIVE_GAME);
 // Snapshots contain up to 32 truck/trailer pairs; ingress stays below 8 KiB.
 export const MAX_LINE = 262144;
 export const isLoopback = host => ['127.0.0.1', '::1'].includes(host);

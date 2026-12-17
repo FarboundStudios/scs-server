@@ -1,4 +1,6 @@
 import {optionalModsEnabled} from '../shared/discovery.mjs';
+import {gameFromEnv} from '../shared/games.mjs';
+import {DEFAULT_MODULE} from '../shared/protocol.mjs';
 import {describeOptionalOrder} from '../shared/optional-order.mjs';
 import {addonOrder} from './addon-inspection.mjs';
 import {sectorSettings} from './sectors.mjs';
@@ -71,7 +73,7 @@ export async function prepareServer(env = process.env, log = console.log, servic
     optional=order.optional.map(slot=>({...slot,after:names.includes(slot.after)?slot.after:null}));
   }
   const optionalOrder=optionalModsEnabled(env)?describeOptionalOrder(optional,content?.revision??null):null;
-  if(mapModule!==undefined&&mapModule!==(content?.manifest.module??'europe'))throw Error('MAP_MODULE does not match the active map manifest.');
+  if(mapModule!==undefined&&mapModule!==(content?.manifest.module??DEFAULT_MODULE))throw Error('MAP_MODULE does not match the active map manifest.');
   if(content)log('Official map: '+content.manifest.id+' '+content.manifest.version+' ('+content.manifest.module+')');
   log(`Public connection: wss://${publicHost}:${publicPort}${WEBSOCKET_PATH} · no certificate import required`);
   // Dépôts pour /move : { "paris": { "x": 0, "y": 0, "z": 0, "heading": 0 } } (fichier facultatif, depots.json dans le dossier de données)
@@ -79,8 +81,8 @@ export async function prepareServer(env = process.env, log = console.log, servic
   if(await exists(depotsPath)){const raw=JSON.parse(await readFile(depotsPath,'utf8'));for(const [depot,p] of Object.entries(raw??{})){if(/^[\p{L}\p{N} _.-]{1,32}$/u.test(depot)&&p&&[p.x,p.y,p.z].every(Number.isFinite))depots[depot.toLowerCase()]={x:p.x,y:p.y,z:p.z,heading:Number.isFinite(p.heading)?p.heading:0};}}
   const noCollisionZonesEnabled=zoneSetting(env.NO_COLLISION_ZONES_ENABLED),zoneFile=env.NO_COLLISION_ZONES_FILE;
   let zoneCatalogue;if(noCollisionZonesEnabled){try{zoneCatalogue=zoneFile!==undefined?await loadZoneCatalogue(resolve(zoneFile)):parseZoneCatalogue(await readServerAsset('assets/no-collision-zones-'+(content?.revision??'europe')+'.json'));}catch(e){if(e.code==='ENOENT')throw Error('No zone catalogue for this map. Generate one or disable NO_COLLISION_ZONES_ENABLED.');throw e;}}
-  if(zoneCatalogue&&(zoneCatalogue.contentRevision||content?.manifest.module&&content.manifest.module!=='europe')&&zoneCatalogue.contentRevision!==(content?.revision??null))throw Error('No-collision zone catalogue does not match the active map content. Regenerate it for this manifest.');
+  if(zoneCatalogue&&(zoneCatalogue.contentRevision||content?.manifest.module&&content.manifest.module!==DEFAULT_MODULE)&&zoneCatalogue.contentRevision!==(content?.revision??null))throw Error('No-collision zone catalogue does not match the active map content. Regenerate it for this manifest.');
   log('Non-collision zones: '+(noCollisionZonesEnabled?zoneCatalogue.zones.length+' automatic zones.':'disabled.'));
   const traffic={...trafficSettings(env),...trafficCoordinationSettings(env),...sectorSettings(env)};log(traffic.trafficEnabled?'Traffic: native ETS2 AI with server-coordinated proximity groups.':'Traffic: disabled.');
-  return { ...traffic,noCollisionZonesEnabled,zoneCatalogue,localStaff,allowOptionalMods:optionalModsEnabled(env),optionalOrder,dataDirectory:directory,dispatchDatabase:join(directory,'missions.sqlite'),staffOnly,collisions:collisionSetting(env.PLAYER_COLLISIONS),devTools:devToolsSetting(env.DEV_TOOLS),depots,host: env.HOST ?? '0.0.0.0', port: listenPort, room, maxPlayers,nearbyLimit:Number(env.MAX_NEARBY_PLAYERS??32),radius:Number(env.SYNC_RADIUS??1000),tickHz:Number(env.TICK_HZ??20),cellSize:Number(env.GRID_CELL_SIZE??250),interestMs:Number(env.INTEREST_INTERVAL_MS??200),candidateBudget:Number(env.INTEREST_CANDIDATE_BUDGET??512),chatRadius:Number(env.LOCAL_CHAT_RADIUS??500),globalChatRate:Number(env.GLOBAL_CHAT_RATE??6),maxConfigBytes:Number(env.MAX_CONFIG_MB??512)*1024*1024,world,servers,serverId,content,addonsReport,persistWorld,vtcs,persistVtcs };
+  return { ...traffic,noCollisionZonesEnabled,zoneCatalogue,localStaff,allowOptionalMods:optionalModsEnabled(env),game:gameFromEnv(env).id,optionalOrder,dataDirectory:directory,dispatchDatabase:join(directory,'missions.sqlite'),staffOnly,collisions:collisionSetting(env.PLAYER_COLLISIONS),devTools:devToolsSetting(env.DEV_TOOLS),depots,host: env.HOST ?? '0.0.0.0', port: listenPort, room, maxPlayers,nearbyLimit:Number(env.MAX_NEARBY_PLAYERS??32),radius:Number(env.SYNC_RADIUS??1000),tickHz:Number(env.TICK_HZ??20),cellSize:Number(env.GRID_CELL_SIZE??250),interestMs:Number(env.INTEREST_INTERVAL_MS??200),candidateBudget:Number(env.INTEREST_CANDIDATE_BUDGET??512),chatRadius:Number(env.LOCAL_CHAT_RADIUS??500),globalChatRate:Number(env.GLOBAL_CHAT_RATE??6),maxConfigBytes:Number(env.MAX_CONFIG_MB??512)*1024*1024,world,servers,serverId,content,addonsReport,persistWorld,vtcs,persistVtcs };
 }

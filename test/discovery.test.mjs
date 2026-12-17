@@ -60,7 +60,7 @@ test('public discovery works with the game stopped and running, and private page
  assert.equal(discovery.maxPlayers,32);
  assert.equal(discovery.endpoints.manifest,origin+'/content/manifest');
  const descriptor=await (await get(DISCOVERY_PATH)).json();
- assert.deepEqual(Object.keys(descriptor).sort(),['schema','service','edition','id','name','status','online','serverVersion','gameVersion','protocol','playerCount','maxPlayers','map','connection','endpoints','allowOptionalMods','collisions','traffic'].sort());
+ assert.deepEqual(Object.keys(descriptor).sort(),['schema','service','edition','game','id','name','status','online','serverVersion','gameVersion','protocol','playerCount','maxPlayers','map','connection','endpoints','allowOptionalMods','collisions','traffic'].sort());
  assert.equal(JSON.stringify(descriptor).includes(owner),false);
  assert.equal((await get(DISCOVERY_PATH,{method:'HEAD'})).status,200);
  assert.equal((await get(DISCOVERY_PATH,{method:'POST'})).status,405);
