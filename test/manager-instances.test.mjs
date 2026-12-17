@@ -128,7 +128,7 @@ test('isolated instances run concurrently and stopped instances can be renamed a
  assert.equal((await fetch(url)).status,401);
  assert.equal((await fetch(url,{headers:adminHeaders})).status,403);
  assert.equal((await post('create',{id:'denied',name:'Denied',port:firstPort,game:'ets2'},adminHeaders)).status,403);
- const ats=await post('create',{id:'ats',name:'ATS',port:firstPort,game:'ats'});
+ const ats=await post('create',{id:'farm',name:'Farm',port:firstPort,game:'farming'});
  assert.equal((await ats.json()).error,'unsupported_game');
  const create=(id,port)=>post('create',{id,name:id.toUpperCase(),port,game:'ets2'});
  assert.equal((await create('alpha',firstPort)).status,200);

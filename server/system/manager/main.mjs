@@ -17,7 +17,9 @@ import {communityServer} from '../registry.mjs';
 import {describeInstance} from './discovery.mjs';
 import {dealerBrandingSupported} from '../dealer-branding.mjs';
 import {port as validPort} from '../../shared/protocol.mjs';
+import {gameFromEnv} from '../../shared/games.mjs';
 export async function startServerManager(env=process.env,{steamFetch=fetch,manageInstances=true,envFile,cookieScope='',restart=null}={}){
+ const game=gameFromEnv(env);
  const config=await managerConfig(env),legacyLogs=join(config.directory,'manager','logs');
  const directory=await prepareLogDirectory(resolve(env.LOG_DIR??'logs'),legacyLogs);
  const logs=new ManagerLogs({directory});await logs.open();
@@ -32,7 +34,7 @@ export async function startServerManager(env=process.env,{steamFetch=fetch,manag
  const supervisor=new GameSupervisor({env:{...env},logs,stopTimeoutMs:config.stopTimeoutMs,execArgv:manageInstances?undefined:[]});
  let settings=null;try{const store=new ManagerSettings({directory:config.directory,env,envFile,logs,supervisor,isOwner:steamId=>config.admins.has(steamId)});await store.initialize();settings=store;}catch{logs.record('Settings editor unavailable. Game startup and existing configuration are preserved.','warn','manager');}
  supervisor.on('ready',()=>{settings?.markApplied();operations?.guidance?.invalidate();});
- let operations=new ManagerOperations({directory:config.directory,env,supervisor,logs,settings,logo,identity:{id:advertised.id,name:advertised.name,game:'ets2'}});try{await operations.open();}catch{await operations.close().catch(()=>{});operations=null;logs.record('Advanced administration unavailable: inspect private Manager data and storage permissions. Existing console and settings remain accessible.','error','manager');}
+ let operations=new ManagerOperations({directory:config.directory,env,supervisor,logs,settings,logo,identity:{id:advertised.id,name:advertised.name,game:game.id}});try{await operations.open();}catch{await operations.close().catch(()=>{});operations=null;logs.record('Advanced administration unavailable: inspect private Manager data and storage permissions. Existing console and settings remain accessible.','error','manager');}
  let members=new ManagerMembers({directory:config.directory,owners:config.admins});
  try{await members.open();}catch{members=null;logs.record('Delegated Manager access is disabled. Check data/manager-users.json. Configured owners can still sign in.','error','manager');}
  if(operations&&members)operations.reloadMembers=()=>members.open();
@@ -45,14 +47,14 @@ export async function startServerManager(env=process.env,{steamFetch=fetch,manag
  let web;
  const instances=manageInstances?new ManagerInstances({
   directory:config.directory,owners:config.admins,logs,childHost:env.INSTANCE_BIND_HOST==='0.0.0.0'?'0.0.0.0':'127.0.0.1',
-  primary:{...advertised,origin,port:listenPort,folder:resolve('.'),supervisor,power:(action,actor)=>web.power(action,actor)},
+  primary:{...advertised,game:game.id,origin,port:listenPort,folder:resolve('.'),supervisor,power:(action,actor)=>web.power(action,actor)},
   startManager:(childEnv,options)=>startServerManager(childEnv,{...options,manageInstances:false,steamFetch})
  }):null;
  // Only the primary Manager owns the installation folder.
  const running=()=>instances?instances.list().items.filter(item=>['running','starting'].includes(item.state)).map(item=>item.id)
   :['running','starting'].includes(supervisor.state)?[advertised.id]:[];
  const updater=manageInstances?new ManagerUpdater({root:fileURLToPath(new URL('../../../',import.meta.url)),logs,running,restart}):null;
- try{web=await createManagerHttp({updater,host:env.HOST??'127.0.0.1',port:listenPort,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory:config.directory,discovery,instances,logo,dealerEnabled:dealerBrandingSupported(env),identity:{id:advertised.id,name:advertised.name,port:listenPort}});}
+ try{web=await createManagerHttp({updater,host:env.HOST??'127.0.0.1',port:listenPort,auth,supervisor,logs,getOrigin,settings,operations,members,mapDirectory:config.directory,game:game.id,discovery,instances,logo,dealerEnabled:dealerBrandingSupported(env),identity:{id:advertised.id,name:advertised.name,port:listenPort}});}
  catch(error){await Promise.allSettled([operations?.close(),supervisor.close(),logs.close()]);throw error;}
  if(instances)try{await instances.open();}catch{
   logs.record('Instance registry could not be read. Check instances/instances.json.','error','manager');

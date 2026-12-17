@@ -1,4 +1,5 @@
-import {GAME_VERSION} from '../shared/protocol.mjs';
+import {GAME_VERSION,DEFAULT_MODULE} from '../shared/protocol.mjs';
+import {gameById,gameIdFromEnv} from '../shared/games.mjs';
 // Single-line, bounded output for panels which already add timestamps/severity.
 const levels={debug:10,info:20,warn:30,error:40};
 const paint=(text,color,bold=false)=>`\u001b[${color}m${bold?'\u001b[1m':''}${text}\u001b[0m`;
@@ -84,11 +85,11 @@ export function createServerLogger({env={},write=console.log,writeError=console.
   const sectors=options.sectorScheduling===false?'Sectors disabled':'Sectors '+(options.cellSize??250)+' m';
   const missions='Local missions';
   const traffic=options.trafficEnabled?'AI traffic '+(options.trafficLimit??8)+' vehicles/group at '+(options.trafficHz??10)+' Hz':'AI traffic disabled';
-  stage('INSTANCE',options.serverId+'  ·  ETS2 '+GAME_VERSION);
+  stage('INSTANCE',options.serverId+'  ·  '+gameById(gameIdFromEnv(process.env)).short+' '+GAME_VERSION);
   stage('NETWORK',[countLabel(relay.maxPlayers,'slot'),relay.tickHz+' Hz',access].join('  ·  '));
   stage('WORLD',['Collisions '+(options.collisions?'enabled':'disabled'),zones,sectors].join('  ·  '));
   const mapModule=options.content?.manifest.module;
-  if(mapModule&&mapModule!=='europe')stage('MAP','Standalone module  ·  '+mapModule+'.mbd');
+  if(mapModule&&mapModule!==DEFAULT_MODULE)stage('MAP','Standalone module  ·  '+mapModule+'.mbd');
   stage('SERVICES',missions+'  ·  '+traffic);
 
   const files=options.content?.manifest.files??[];

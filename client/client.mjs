@@ -18,7 +18,7 @@ import { appearancePacket } from './appearance.mjs';
 import { validAppearance,appearanceHash,appearanceChunks,trailerForPeer,acceptAppearancePart } from '../server/shared/appearance.mjs';
 import {collisionPacket} from '../server/shared/collisions.mjs';
 import {validWorld,worldPacket} from '../server/shared/world.mjs';
-import { PROTOCOL, GAME_VERSION, isLoopback, port, cleanName, validState, send, readLines } from '../server/shared/protocol.mjs';
+import { PROTOCOL, GAME_VERSION, DEFAULT_MODULE, isLoopback, port, cleanName, validState, send, readLines } from '../server/shared/protocol.mjs';
 import { canonicalRoom, WEBSOCKET_PATH } from '../server/shared/branding.mjs';
 import {appearanceSegments,segmentId} from '../server/shared/trailer-chain.mjs';
 import {validChatMessage,chatForViewer,chatPacket,repairPacket} from '../server/shared/chat.mjs';
@@ -49,7 +49,7 @@ export async function createClient(config) {
     gameVersion: GAME_VERSION, inGameVehicles: false };
   status.network={receivedSnapshots:0,receivedUpdates:0,rejectedPeerUpdates:0,sentStates:0,skippedUploads:0,snapshotSequenceGaps:0,pingTimeouts:0,transportPacketLossPercent:null};
   let rateAt=performance.now(),rateCounts={receivedSnapshots:0,receivedUpdates:0,sentStates:0},snapshotSequence=0,pingPending=false;
-  const standaloneMap=Boolean(config.mapModule&&config.mapModule!=='europe');
+  const standaloneMap=Boolean(config.mapModule&&config.mapModule!==DEFAULT_MODULE);
   let mapReady=standaloneMap?config.mapReady===true:config.mapReady!==false;status.mapReady=mapReady;
   const worldReady = () => !standaloneMap || mapReady;
   let socket, stopped = false, welcomed = false, retryTimer, delay = 1000;
@@ -78,7 +78,7 @@ export async function createClient(config) {
   const trimChat=()=>{const counts=new Map();status.chat=status.chat.slice().reverse().filter(m=>{const channel=m.channel??(m.system?'system':'global'),n=(counts.get(channel)??0)+1;counts.set(channel,n);return n<=40;}).reverse();};
   const localChat=text=>{status.chat.push({id:0,time:Date.now(),name:'HeavyMP',text,system:true});trimChat();publish();};
   // Codes qui arrêtent les tentatives automatiques : ceux du protocole + les refus du module partagé (banni, expulsé, Steam non lié…).
-  const fatalCodes = new Set(['access_denied', 'game_version', 'name', 'name_taken', 'protocol', 'room_full', 'identity_in_use', ...FATAL_REFUSALS]);
+  const fatalCodes = new Set(['access_denied', 'game_version', 'wrong_game', 'name', 'name_taken', 'protocol', 'room_full', 'identity_in_use', ...FATAL_REFUSALS]);
   let admissionRetries=config.retryPreviousAdmission===true?3:0;
   // Refus (du serveur de jeu ou du site au moment d'obtenir le ticket) : message clair, bannissement détaillé, arrêt si fatal.
   const refuse=msg=>{
@@ -106,7 +106,8 @@ export async function createClient(config) {
     if (remote.address !== '127.0.0.1' || buffer.length > 60000) return;
     let msg;
     try { msg = JSON.parse(buffer); } catch { return; }
-    if (msg.protocol !== PROTOCOL || msg.gameId !== 'eut2') return;
+    // 'eut2' (ETS2) and 'ats' (ATS) are the SDK ids of the supported games; the in-game UI always writes 'eut2' in its own packets.
+    if (msg.protocol !== PROTOCOL || (msg.gameId !== 'eut2' && msg.gameId !== 'ats')) return;
     // Keep the renderer heartbeat for launcher startup, but ignore gameplay events on a different map.
     if (!worldReady() && msg.type !== 'telemetry') return;
     if(traffic.receive(msg)||nativeDispatch.receive(msg))return;
@@ -205,7 +206,7 @@ export async function createClient(config) {
     const onConnect = () => {
       if (stopped || connection !== socket || connection.destroyed) return;
       lastServer = performance.now();
-      send(socket, { type: 'join', protocol: PROTOCOL, gameVersion: GAME_VERSION, name: config.name,
+      send(socket, { type: 'join', protocol: PROTOCOL, game: config.game ?? 'ets2', gameVersion: GAME_VERSION, name: config.name,
         room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity, capabilities:{traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
     };
     if (config.plaintext) socket = net.connect({ host: config.host, port: serverPort }, onConnect);

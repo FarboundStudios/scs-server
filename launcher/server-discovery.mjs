@@ -52,7 +52,7 @@ export async function discoverCommunityServer(address,{fetch:fetcher=fetch}={}){
   (server.map.revision===null||/^[a-f0-9]{64}$/.test(server.map.revision)));
  const connection=server?.connection;
  if(server?.schema!==DISCOVERY_SCHEMA||server.service!=='HeavyMP'||server.edition!=='community'||
-    !/^[a-z0-9_-]{1,32}$/.test(server.id??'')||typeof server.name!=='string'||!server.name.trim()||server.name.length>80||
+    !/^[a-z0-9_-]{1,32}$/.test(server.id??'')||!/^[a-z0-9]{2,12}$/.test(server.game??'ets2')||typeof server.name!=='string'||!server.name.trim()||server.name.length>80||
     !states.has(server.status)||server.online!==(server.status==='running')||
     !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(server.serverVersion??'')||
     !/^\d{1,3}(?:\.\d{1,4}){2,3}s?$/.test(server.gameVersion??'')||
@@ -67,7 +67,7 @@ export async function discoverCommunityServer(address,{fetch:fetcher=fetch}={}){
  const websocket=new URL(WEBSOCKET_PATH,origin);
  websocket.protocol=websocket.protocol==='https:'?'wss:':'ws:';
  return {
-  origin,id:server.id,name:server.name,online:server.online,status:server.status,
+  origin,id:server.id,game:server.game??'ets2',name:server.name,online:server.online,status:server.status,
   logo:validLogoHash(server.logo)?server.logo:null,
   serverVersion:server.serverVersion,gameVersion:server.gameVersion,protocol:server.protocol,
   playerCount:server.playerCount,maxPlayers:server.maxPlayers,map:server.map,

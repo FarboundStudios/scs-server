@@ -7,6 +7,7 @@ import {managerOrigin} from './config.mjs';
 import {atomicJson,readJson,revision,safeDirectory,SerialStore} from './storage.mjs';
 import {receiveServerBackup} from './backups.mjs';
 
+import {gameById,publicGames} from '../../shared/games.mjs';
 const MAX_INSTANCES=32;
 const defaultConfig={schema:1,entries:[]};
 const instanceId=/^[a-z0-9][a-z0-9_-]{0,31}$/;
@@ -15,7 +16,7 @@ const osKeys=['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','HOME','USERP
 
 function definition(value){
  const {id,game,name,port,publicOrigin=null,storageId=null}=value??{};
- if(game!=='ets2')throw Error('unsupported_game');
+ if(!gameById(game)?.available)throw Error('unsupported_game');
  if(typeof id!=='string'||!instanceId.test(id)||typeof name!=='string'||!name.trim()||name.trim().length>80||
     /[\x00-\x1f\x7f]/.test(name)||!Number.isInteger(port)||port<1024||port>65535||
     (storageId!==null&&(typeof storageId!=='string'||!storageIdPattern.test(storageId))))throw Error('invalid_instance');
@@ -96,7 +97,7 @@ export class ManagerInstances{
   const origin=originOf(entry),publicUrl=entry.publicOrigin?new URL(entry.publicOrigin):null;
   const env=Object.fromEntries(osKeys.filter(key=>process.env[key]!==undefined).map(key=>[key,process.env[key]]));
   Object.assign(env,config,{
-   SERVER_ID:entry.id,SERVER_NAME:entry.name,HOST:this.childHost,PORT:String(entry.port),
+   SERVER_ID:entry.id,SERVER_NAME:entry.name,GAME:entry.game,HOST:this.childHost,PORT:String(entry.port),
    DATA_DIR:join(root,'data'),LOG_DIR:join(root,'logs'),ADDONS_DIR:join(root,'addons'),INSTANCE_SCRIPTS_DIR:join(root,'scripts'),
    MANAGER_PUBLIC_URL:origin,MANAGER_ADMIN_STEAM_IDS:[...this.owners].join(','),
    PUBLIC_HOST:publicUrl?.hostname??'localhost',PUBLIC_PORT:publicUrl?.port||String(publicUrl?443:entry.port)
@@ -117,7 +118,7 @@ export class ManagerInstances{
     tickMs:snapshot?.health?.metrics?.lastTickMs??null,startedAt:supervisor?.state==='running'?supervisor.startedAt:null,
    };
   };
-  const items=this.primaryDeleted?[]:[{id:current.id,name:current.name,port:current.port,game:'ets2',primary:true,folder:current.folder,managerUrl:current.origin+'/manager/#overview',...status(current.supervisor)}];
+  const items=this.primaryDeleted?[]:[{id:current.id,name:current.name,port:current.port,game:current.game??'ets2',primary:true,folder:current.folder,managerUrl:current.origin+'/manager/#overview',...status(current.supervisor)}];
   for(const entry of this.entries.values()){
    const manager=this.managers.get(entry.id);
    const {id,name,port,game}=entry;
@@ -127,7 +128,7 @@ export class ManagerInstances{
   let nextPort=30007;
   while(ports.has(nextPort))nextPort++;
   const memoryTotalMb=Math.round(totalmem()/1048576),memoryAvailableMb=Math.round(freemem()/1048576);
-  return {items,nextPort,revision:revision(this.registry()),host:{memoryTotalMb,memoryAvailableMb,managerRssMb:Math.round(process.memoryUsage.rss()/1048576)}};
+  return {items,nextPort,games:publicGames(),revision:revision(this.registry()),host:{memoryTotalMb,memoryAvailableMb,managerRssMb:Math.round(process.memoryUsage.rss()/1048576)}};
  }
  registry(entries=this.entries,primaryDeleted=this.primaryDeleted){
   return {schema:1,...(primaryDeleted?{primaryDeleted:true}:{}),entries:[...entries.values()]};

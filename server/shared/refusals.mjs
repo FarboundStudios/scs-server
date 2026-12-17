@@ -1,6 +1,6 @@
 // Shared English connection and moderation messages for the launcher and client.
 /** Refus qui arrêtent les tentatives automatiques (une action du joueur ou de l'équipe est nécessaire). */
-export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','map_module_mismatch','optional_mods_disabled','optional_order_changed']);
+export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game']);
 
 const utc = value => {
   const date = new Date(value);
@@ -19,6 +19,7 @@ export function describeRefusal({ code, until, reason } = {}) {
       return 'You are banned from this server'+(end?' until '+end:'')+'.'+why;
     case 'kicked': return `You were kicked from the server.${why}`;
     case 'update_required': return 'This server requires a compatible launcher version.';
+    case 'wrong_game': return 'This server runs a different game than the one you started.';
     case 'staff_only': return 'This server is restricted to this server’s staff.';
     case 'staff_vehicle_required': return 'This vehicle is restricted to this server’s staff. Select a truck or a standard escort vehicle before reconnecting.';
     case 'server_busy': return 'Server busy. Retrying automatically…';

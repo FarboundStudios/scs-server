@@ -3,7 +3,7 @@ import {createReadStream} from 'node:fs';
 import {randomUUID,createHash} from 'node:crypto';
 import {dirname,join,resolve} from 'node:path';
 import {validMapManifest,mapRevision,validMapModule,MAX_ADDON_BYTES} from '../shared/content.mjs';
-import {GAME_VERSION} from '../shared/protocol.mjs';
+import {GAME_VERSION,DEFAULT_MODULE} from '../shared/protocol.mjs';
 import {acceptsOptionalAllowlist} from '../shared/discovery.mjs';
 import {addonName,publicAddonName,addonOrder,inspectAddons} from './addon-inspection.mjs';
 // Cache is private server bookkeeping; only validMapManifest's whitelist is public.
@@ -14,7 +14,7 @@ export async function loadAddonContent(folder,{indexPath,mapModule,dealerBrandin
  if(discovered.length>256)throw Error('addons contient plus de 256 archives SCS/ZIP.');
  for(const name of discovered)if(!addonName(name))throw Error('Invalid add-on archive name: '+name);
  const {selected:names,disabled,optional}=await addonOrder(directory,discovered,log);
- let cached=null,metadata={schema:1,id:'heavymap',version:'0.7.0',gameVersion:GAME_VERSION,module:'europe',requiredDlcs:[]};
+ let cached=null,metadata={schema:1,id:'heavymap',version:'0.7.0',gameVersion:GAME_VERSION,module:DEFAULT_MODULE,requiredDlcs:[]};
  if(indexPath)try{
   const info=await lstat(indexPath);if(!info.isFile()||info.isSymbolicLink()||info.size>262144)throw Error('Invalid add-on index.');
   const raw=JSON.parse(await readFile(indexPath,'utf8'));
@@ -42,7 +42,7 @@ export async function loadAddonContent(folder,{indexPath,mapModule,dealerBrandin
   else{onHash(sourceName);const hash=createHash('sha256');for await(const b of createReadStream(path))hash.update(b);const after=await lstat(path);if([after.dev,after.ino,after.size,after.mtimeMs,after.ctimeMs].join(':')!==fingerprint)throw Error('Archive changed during verification: '+sourceName+'. Retry after copying has finished.');sha256=hash.digest('hex');}
   files.push({name,size:info.size,sha256});cache[name]=fingerprint;sources[name]=sourceName;inspectionFiles.push({name,sourceName,path,sha256});fingerprints.set(path,fingerprint);
  }
- if(!files.length&&metadata.module!=='europe')throw Error('A standalone map requires at least one enabled add-on.');
+ if(!files.length&&metadata.module!==DEFAULT_MODULE)throw Error('A standalone map requires at least one enabled add-on.');
  let dealerAnchor=null;
  if(dealerBranding){
   const {name,size,sha256}=dealerBranding;
@@ -58,12 +58,12 @@ export async function loadAddonContent(folder,{indexPath,mapModule,dealerBrandin
   if(dealerAnchor&&after===(names.at(-1)??null))return {...slot,after:dealerAnchor};
   return {...slot,after:after===null?null:publicAddonName(after)};
  }));
- const manifest=files.length?validMapManifest({...metadata,gameVersion:GAME_VERSION,files}):{schema:1,id:metadata.id,version:metadata.version,gameVersion:GAME_VERSION,module:'europe',requiredDlcs:metadata.requiredDlcs??[],files:[]};
+ const manifest=files.length?validMapManifest({...metadata,gameVersion:GAME_VERSION,files}):{schema:1,id:metadata.id,version:metadata.version,gameVersion:GAME_VERSION,module:DEFAULT_MODULE,requiredDlcs:metadata.requiredDlcs??[],files:[]};
  const content=files.length?await materialize(structuredClone(manifest),directory,false,sources,dealerBranding):null;
  let report=Array.isArray(cachedReport?.mapModules)&&cachedReport.revision===(content?.revision??null)&&JSON.stringify(cachedReport.disabled)===JSON.stringify(disabled)?cachedReport:null;
  let changedReport=!report;
  if(!report)report={...await inspectAddons(inspectionFiles,{disabled}),revision:content?.revision??null};
- if(manifest.module!=='europe'&&report.complete&&!report.mapModules.includes(manifest.module)){
+ if(manifest.module!==DEFAULT_MODULE&&report.complete&&!report.mapModules.includes(manifest.module)){
   const available=report.mapModules.length?' Available modules: '+report.mapModules.join(', ')+'.':'';
   throw Error('The enabled addons do not contain map/'+manifest.module+'.mbd.'+available);
  }

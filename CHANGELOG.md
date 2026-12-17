@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.4 - 2026-12-17
+
+### Added
+
+- American Truck Simulator (beta): a shared list of games (`server/shared/games.mjs`) and a `GAME` setting (`ets2` by default, or `ats`). An ATS server uses game version 1.62.3.2 and the `usa` base map module.
+- A `game` field in server discovery, the welcome message and `/health`; players of another game are refused with `wrong_game`.
+- The Manager instance form lists ETS2 and American Truck Simulator (beta).
+- The Manager road map is now generated from the 1.62 game files, one per game (ETS2 and ATS), and served by the Manager itself (`server/system/assets/maps/<game>.tiles`, `/manager/api/map-tiles/`). It no longer depends on the external ETS2 1.61 tiles, and ATS servers get their own map and city list.
+
 ## 1.1.3 - 2026-12-15
 
 ### Changed
