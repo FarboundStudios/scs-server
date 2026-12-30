@@ -26,6 +26,7 @@ import {decodeCompact,encodeCompact,compactHasAnimation} from '../server/shared/
 import {MotionBuffer} from './smoothing.mjs';
 import {devToolsPacket} from '../server/shared/dev-tools.mjs';
 import {playerIdentity} from './identity.mjs';
+import {IDENTITY_HEADER,validNonce} from '../server/shared/identity.mjs';
 import {describeRefusal,refusalNotice,FATAL_REFUSALS} from '../server/shared/refusals.mjs';
 import {noticePacket} from '../server/shared/notice.mjs';
 import {MAX_NEARBY_PLAYERS,MAX_SERVER_PLAYERS} from '../server/shared/limits.mjs';
@@ -40,7 +41,7 @@ export async function createClient(config) {
   if (config.localWebsocket && !(isLoopback(config.host) || config.host === 'localhost')) throw new Error('Plain WebSocket is limited to localhost.');
   const serverPort = port(config.port, config.plaintext ? 4443 : 443);
   const telemetryPort = port(config.telemetryPort, 34061, true);
-  const identity=await playerIdentity(config.identityDirectory,config.name);
+  const identity=await playerIdentity(config.identityDirectory,config.name,config.identityAccount);
   const events = new EventEmitter();
   // Server being joined, so local tools can query it (see docs/player-location.md).
   const serverHost=config.host.includes(':')&&!config.host.startsWith('[')?`[${config.host}]`:config.host;
@@ -204,11 +205,13 @@ export async function createClient(config) {
     if (stopped || socket) return;
     welcomed = false;
     seq = 0;snapshotSequence=0;pingPending=false;sentStateMeta=null;lastUploadAt=-Infinity;uploadHz=20;
+    let identityNonce=null,identityProof=null;
     const onConnect = () => {
       if (stopped || connection !== socket || connection.destroyed) return;
       lastServer = performance.now();
+      if(identityNonce)identityProof=identity.prove(identityNonce,joined.url);
       send(socket, { type: 'join', protocol: PROTOCOL, game: config.game ?? 'ets2', gameVersion: GAME_VERSION, name: config.name,
-        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity, capabilities:{traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
+        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), ...(identityProof?{identityProof}:{identity:identity.token()}), capabilities:{traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
     };
     if (config.plaintext) socket = net.connect({ host: config.host, port: serverPort }, onConnect);
     else {
@@ -219,6 +222,7 @@ export async function createClient(config) {
         maxPayload: 262144, perMessageDeflate: false, followRedirects: false
       });
       socket = createWebSocketStream(ws);
+      ws.once('upgrade',response=>{const nonce=response.headers[IDENTITY_HEADER];if(validNonce(nonce))identityNonce=nonce;});
       ws.once('open', onConnect);
     }
     const connection=socket;
@@ -236,6 +240,7 @@ export async function createClient(config) {
       lastServer = performance.now();
       if(worldReady()&&traffic.handle(msg))return;
       if(welcomed&&(dispatchTransport.receive(msg)||(phoneEnabled&&phoneComms.receive(msg))))return;
+      if(msg.type==='identity_request'&&!welcomed&&identityProof?.previous){identityProof=null;send(socket,{type:'identity_link',token:identity.token()});return;}
       if(msg.type==='network_probe'&&welcomed&&Number.isSafeInteger(msg.token)){send(socket,{type:'network_probe_ack',token:msg.token});return;}
       if(msg.type==='vehicle_access'&&welcomed){status.staffVehicles=msg.staff===true;status.staffVehiclesAt=performance.now();return;}
       if (msg.type === 'welcome' && msg.protocol === PROTOCOL && typeof msg.id === 'string') {

@@ -219,7 +219,7 @@ export function createModulesRuntime(configuration, log) {
           return;
         }
         if (result?.mission !== undefined) {
-          if (!record.module.missionCreators?.includes(session.identityHash)) {
+          if (![session.identityHash, session.keyHash].some(id => id && record.module.missionCreators?.includes(id))) {
             tell('Your Steam account is not allowed to create missions with this script.');
             return;
           }
