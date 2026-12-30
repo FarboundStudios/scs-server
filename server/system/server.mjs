@@ -96,7 +96,7 @@ export async function createRelay(options={}){
   socket.setNoDelay?.(true);socket.setKeepAlive?.(true,5000);socket.setTimeout?.(idleMs,()=>socket.destroy());let session=null,rejected=false,rateStart=performance.now(),count=0,ingress=0;
   const joinTimer=setTimeout(()=>socket.destroy(),5000);socket.once('close',()=>{clearTimeout(joinTimer);if(session)cleanup(session);});
   const fail=(code,details={})=>{rejected=true;send(socket,{type:'error',code,...details});socket.end();};
-  readLines(socket,msg=>{
+  const receive=msg=>{
    if(rejected)return;const now=performance.now();metrics.incomingMessages++;if(now-rateStart>=1000){rateStart=now;count=0;ingress=0;}if(++count>200){socket.destroy();return;}
    if(!session){
     if(msg.type!=='join'||msg.protocol!==PROTOCOL)return fail('protocol');joinTokens=Math.min(200,joinTokens+(now-joinAt)/10);joinAt=now;if(joinTokens<1)return fail('server_busy');joinTokens--;if(canonicalRoom(msg.room)!==room)return fail('access_denied');if((msg.game??DEFAULT_GAME)!==game)return fail('wrong_game');if(msg.gameVersion!==GAME_VERSION)return fail('game_version');if((msg.mapRevision??null)!==(content?.revision??null))return fail('map_mismatch');
@@ -167,7 +167,9 @@ export async function createRelay(options={}){
    if(index.update(session))session.interestAt=-Infinity;sectorScheduler?.update(session,now);
    if(teleport)for(const id of session.watchers){const viewer=sessions.get(id);if(viewer)viewer.interestAt=-Infinity;}
    metrics.acceptedStates++;updateEncodedState(session);
-  },65536);
+  };
+  // Whatever one player sends may only end that player's connection, never the server.
+  readLines(socket,msg=>{try{receive(msg);}catch(error){rejected=true;log('Connection closed after a message that could not be handled: '+String(error?.message).replace(/[^\x20-\x7e]/g,'').slice(0,200));socket.destroy();}},65536);
   socket.on('data',chunk=>{ingress+=chunk.length;if(ingress>524288)socket.destroy();});
  };
  const healthSnapshot=()=>({service:'HeavyMP',game,map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});

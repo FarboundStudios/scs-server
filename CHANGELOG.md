@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A malformed vehicle or trailer configuration no longer stops the server. A message that cannot be handled now closes only the connection it came from.
 ## 1.1.4 - 2026-12-17
 
 ### Added
