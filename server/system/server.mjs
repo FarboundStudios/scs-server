@@ -1,14 +1,17 @@
 import {SectorScheduler} from './sectors.mjs';
 import {createTrafficService} from './traffic-service.mjs';
 import {createCollisionZones} from './no-collision-zones.mjs';
+import {clientAddress,createConnectionLimits} from './connection-limits.mjs';
 import {createDispatcher} from './dispatch.mjs';
+import {createPlayerIdentities} from './player-identity.mjs';
+import {IDENTITY_HEADER} from '../shared/identity.mjs';
 import {staffOnlySetting} from './access.mjs';
 import {NetworkMetrics} from './network-metrics.mjs';
 import {serveMapContent} from './content.mjs';
 import net from 'node:net';
 import http from 'node:http';
 import {WebSocket,WebSocketServer,createWebSocketStream} from 'ws';
-import {randomUUID} from 'node:crypto';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {performance,monitorEventLoopDelay} from 'node:perf_hooks';
 import metadata from '../../package.json' with {type:'json'};
 import {collisionSetting} from '../shared/collisions.mjs';
@@ -23,7 +26,7 @@ import {validServers,DEFAULT_SERVERS} from './registry.mjs';
 import {trailerSegments} from '../shared/trailer-chain.mjs';
 import {createServerMessages} from './messages.mjs';
 import {createModulesRuntime,readModules} from './modules.mjs';
-import {createVtc,identityHash} from './vtc.mjs';
+import {createVtc} from './vtc.mjs';
 import {SpatialIndex} from './spatial.mjs';
 import {Replicator,updateEncodedState} from './replication.mjs';
 import {validRules} from './manager/moderation.mjs';
@@ -48,6 +51,7 @@ export async function createRelay(options={}){
  const maxPlayers=integer(options.maxPlayers??5000,1,MAX_SERVER_PLAYERS,'MAX_PLAYERS'),nearbyLimit=integer(options.nearbyLimit??32,1,MAX_NEARBY_PLAYERS,'MAX_NEARBY_PLAYERS'),radius=integer(options.radius??1000,200,3000,'SYNC_RADIUS'),tickHz=integer(options.tickHz??20,10,1000,'TICK_HZ');
  const cellSize=integer(options.cellSize??250,50,4000,'GRID_CELL_SIZE'),interestMs=integer(options.interestMs??200,50,1000,'INTEREST_INTERVAL_MS'),candidateBudget=integer(options.candidateBudget??512,64,4096,'INTEREST_CANDIDATE_BUDGET');
  const chatRadius=integer(options.chatRadius??500,50,2000,'LOCAL_CHAT_RADIUS'),globalChatRate=integer(options.globalChatRate??6,1,20,'GLOBAL_CHAT_RATE');
+ const connectionLimits=createConnectionLimits({limit:integer(options.maxConnectionsPerAddress??10,0,5000,'MAX_CONNECTIONS_PER_ADDRESS')});
  const stateTtl=options.stateTtl??1500,idleMs=options.idleMs??10000,maxConfigBytes=integer(options.maxConfigBytes??512*1024*1024,1048576,2147483648,'MAX_CONFIG_BYTES');
  if(!/^[A-Za-z0-9_-]{1,32}$/.test(room))throw Error('Invalid room name');if(options.plaintext&&!isLoopback(host))throw Error('Plaintext mode is limited to loopback addresses');
  const sessions=new Map(),names=new Map(),identities=new Map(),sockets=new Set(),index=new SpatialIndex(cellSize),log=options.log??console.log;
@@ -56,6 +60,7 @@ export async function createRelay(options={}){
  const steamAccounts=options.steam?createSteamAccounts({log,...options.steam}):null;if(steamAccounts)capabilities.steam=1;
  const bySteam=steamId=>steamId&&[...sessions.values()].find(s=>s.steamId===steamId);
  const localStaff=new Set(options.localStaff??[]);
+ const playerIdentities=createPlayerIdentities({database:options.dispatchDatabase,addresses:options.publicAddresses,requireSigned:options.requireSignedIdentities===true});
  const staffOnly=staffOnlySetting(options.staffOnly);
  const devTools=devToolsSetting(options.devTools);
  if(staffOnly&&!localStaff.size)throw Error('Staff-only mode requires a local staff list.');
@@ -84,7 +89,7 @@ export async function createRelay(options={}){
   if (!['public', 'private'].includes(spec?.visibility)) throw Error('Choose public or private mission visibility.');
   return dispatcher.request(session, 'create', {spec, requestId: randomUUID()});
  });
- const metrics={incomingMessages:0,acceptedStates:0,throttledStates:0,sequenceGaps:0,probeTimeouts:0,statePackets:0,stateBytes:0,syncOutBytes:0,skippedTicks:0,slowClients:0,lastTickMs:0,maxTickMs:0,assetBytes:0,effectiveNearbyLimit:nearbyLimit,effectiveTickHz:tickHz,assemblyBytes:0};
+ const metrics={incomingMessages:0,acceptedStates:0,throttledStates:0,sequenceGaps:0,refusedConnections:0,probeTimeouts:0,statePackets:0,stateBytes:0,syncOutBytes:0,skippedTicks:0,slowClients:0,lastTickMs:0,maxTickMs:0,assetBytes:0,effectiveNearbyLimit:nearbyLimit,effectiveTickHz:tickHz,assemblyBytes:0};
  let assemblyBytes=0,configTokens=16*1024*1024,configRefill=performance.now(),nextTickAt=0,assetBytes=0,closing=false,ticking=false,lastAdapt=0,stableTicks=0,joinTokens=200,joinAt=performance.now(),publicCache={at:0,players:[]};
  const histogram=monitorEventLoopDelay({resolution:20});histogram.enable();
  const write=(socket,line)=>{const queued=Math.max(socket.writableLength??0,socket.transportBuffered??0);if(queued>262144){socket.destroy();return false;}if(queued>65536)return false;const okay=sendSerialized(socket,line);if(okay)metrics.syncOutBytes+=Buffer.byteLength(line)+1;return okay;};
@@ -95,13 +100,14 @@ export async function createRelay(options={}){
  const servers=validServers(options.servers??(options.serverId?[{...DEFAULT_SERVERS[0],id:options.serverId}]:DEFAULT_SERVERS)),serverId=options.serverId??servers[0].id;if(!servers.some(s=>s.id===serverId))throw Error('Server ID missing from the local registry.');
  function publicPlayers(){const time=performance.now();if(time-publicCache.at<Math.min(1000,stateTtl*.5))return publicCache.players;const players=[];for(const s of sessions.values()){const state=s.lastState&&time-s.stateAt<=stateTtl?s.lastState:null;players.push({id:s.id,name:s.name,inGame:!!(state&&!state.paused),paused:state?.paused??null,position:state?{x:state.x,y:state.y,z:state.z,heading:state.heading}:null,truck:state?.truck?{brand:state.truck.identity.brand,model:state.truck.identity.model}:null,trailerCount:trailerSegments(state).length});}publicCache={at:time,players};return players;}
  function cleanup(s){sectorScheduler?.forget(s.id);trafficService.forget(s.id);collisionZones.forget(s.id);phones?.leave(s);modules?.playerEvent('onLeave',s);replicator.forget(s);sessions.delete(s.id);names.delete(s.name.toLowerCase());if(s.identityHash)identities.delete(s.identityHash);assemblyBytes-=(s.assembly?.bytes??0)+(s.trailerAssembly?.bytes??0);metrics.assemblyBytes=assemblyBytes;assetBytes-=s.appearanceBytes+s.trailerBytes;metrics.assetBytes=assetBytes;publicCache.at=-Infinity;log('Player left: '+s.name);}
- const accept=socket=>{
-  socket.setNoDelay?.(true);socket.setKeepAlive?.(true,5000);socket.setTimeout?.(idleMs,()=>socket.destroy());let session=null,rejected=false,steamId=null,askingSteam=false,rateStart=performance.now(),count=0,ingress=0;
+ const accept=(socket,nonce=null)=>{
+  socket.setNoDelay?.(true);socket.setKeepAlive?.(true,5000);socket.setTimeout?.(idleMs,()=>socket.destroy());let session=null,rejected=false,steamId=null,askingSteam=false,pendingJoin=null,asked=false,rateStart=performance.now(),count=0,ingress=0;
   const joinTimer=setTimeout(()=>socket.destroy(),5000);socket.once('close',()=>{clearTimeout(joinTimer);if(session)cleanup(session);});
   const fail=(code,details={})=>{rejected=true;send(socket,{type:'error',code,...details});socket.end();};
   const receive=msg=>{
    if(rejected||askingSteam)return;const now=performance.now();metrics.incomingMessages++;if(now-rateStart>=1000){rateStart=now;count=0;ingress=0;}if(++count>200){socket.destroy();return;}
    if(!session){
+    if(pendingJoin&&msg.type==='identity_link'){msg={...pendingJoin,identity:msg.token??null};pendingJoin=null;}
     if(msg.type!=='join'||msg.protocol!==PROTOCOL)return fail('protocol');joinTokens=Math.min(200,joinTokens+(now-joinAt)/10);joinAt=now;if(joinTokens<1&&!steamId)return fail('server_busy');joinTokens--;if(canonicalRoom(msg.room)!==room)return fail('access_denied');if((msg.game??DEFAULT_GAME)!==game)return fail('wrong_game');if(msg.gameVersion!==GAME_VERSION)return fail('game_version');if((msg.mapRevision??null)!==(content?.revision??null))return fail('map_mismatch');
     if(msg.optionalModsActive===true){
      if(options.allowOptionalMods!==true)return fail('optional_mods_disabled');
@@ -110,12 +116,16 @@ export async function createRelay(options={}){
     }
     const expectedMapModule=content?.manifest.module??DEFAULT_MODULE;
     if((msg.mapModule??DEFAULT_MODULE)!==expectedMapModule)return fail('map_module_mismatch');
-    const name=cleanName(msg.name),identity=identityHash(msg.identity);
+    const name=cleanName(msg.name);
     if(!name)return fail('name');
     if(sessions.size>=maxPlayers)return fail('room_full');
+    const player=playerIdentities.resolve(msg,nonce);if(player.code)return fail(player.code);
+    if(player.ask){if(asked)return fail('identity_invalid');asked=true;pendingJoin=msg;send(socket,{type:'identity_request'});return;}
+    const {identity}=player;
     // Only a proof checked by this server gives a player a SteamID. What the client says about itself never does.
     steamId??=steamAccounts?.read(msg.steam?.pass,identity)??null;
-    const staff=localStaff.has(identity),ban=localRule(identity,'ban',steamId);
+    const listed=localStaff.has(identity)||localStaff.has(player.key),staff=listed&&player.addressKnown,ban=[identity,player.key,player.previous].map(id=>localRule(id,'ban',steamId)).find(Boolean);
+    if(listed&&!staff)log(`${name} is staff, but joined through ${player.address}. Staff powers need the address in PUBLIC_HOST or MANAGER_PUBLIC_URL.`);
     if(staffOnly&&!staff)return fail('staff_only');
     if(ban)return fail('banned',{scope:'game',reason:ban.reason,until:new Date(ban.until).toISOString()});
     if(names.has(name.toLowerCase()))return fail('name_taken');if(identity&&identities.has(identity))return fail('identity_in_use');
@@ -132,11 +142,11 @@ export async function createRelay(options={}){
      }).catch(error=>{log('Steam sign-in failed: '+error.message);socket.destroy();});
      return;
     }
-    session={id:randomUUID(),name,steamId,staff,supportsTeleport:msg.capabilities?.teleport===1,identityHash:identity,socket,lastState:null,stateAt:0,seq:-1,lastSeen:now,appearance:null,appearanceBytes:0,revision:null,assembly:null,configAt:-Infinity,configStartedAt:-Infinity,pendingConfigs:new Map(),configSentAt:0,trailer:null,trailerBytes:0,trailerRevision:null,trailerAssembly:null,trailerConfigAt:-Infinity,trailerStartedAt:-Infinity,pendingTrailers:new Map(),trailerSentAt:0,supportsNetworkMetrics:msg.capabilities?.networkMetrics===1,supportsDelta:msg.capabilities?.deltaSnapshots===1,supportsChunks:msg.capabilities?.configurationChunks===1,supportsMissions:msg.capabilities?.missions===1,supportsPhone:msg.capabilities?.phone===1,supportsPhoneTestCall:msg.capabilities?.phoneTestCall===1,supportsChat:msg.capabilities?.chat===1,supportsChannels:msg.capabilities?.chatChannels===1,supportsCargo:msg.capabilities?.trailerCargoConfiguration===1,supportsChain:msg.capabilities?.trailerChainConfiguration===1,supportsWorld:msg.capabilities?.worldSynchronization===1,supportsTrailer:msg.capabilities?.trailerConfiguration===1,supportsAppearance:msg.capabilities?.vehicleConfiguration===1};
+    session={id:randomUUID(),name,steamId,staff,supportsTeleport:msg.capabilities?.teleport===1,identityHash:identity,keyHash:player.key,socket,lastState:null,stateAt:0,seq:-1,lastSeen:now,appearance:null,appearanceBytes:0,revision:null,assembly:null,configAt:-Infinity,configStartedAt:-Infinity,pendingConfigs:new Map(),configSentAt:0,trailer:null,trailerBytes:0,trailerRevision:null,trailerAssembly:null,trailerConfigAt:-Infinity,trailerStartedAt:-Infinity,pendingTrailers:new Map(),trailerSentAt:0,supportsNetworkMetrics:msg.capabilities?.networkMetrics===1,supportsDelta:msg.capabilities?.deltaSnapshots===1,supportsChunks:msg.capabilities?.configurationChunks===1,supportsMissions:msg.capabilities?.missions===1,supportsPhone:msg.capabilities?.phone===1,supportsPhoneTestCall:msg.capabilities?.phoneTestCall===1,supportsChat:msg.capabilities?.chat===1,supportsChannels:msg.capabilities?.chatChannels===1,supportsCargo:msg.capabilities?.trailerCargoConfiguration===1,supportsChain:msg.capabilities?.trailerChainConfiguration===1,supportsWorld:msg.capabilities?.worldSynchronization===1,supportsTrailer:msg.capabilities?.trailerConfiguration===1,supportsAppearance:msg.capabilities?.vehicleConfiguration===1};
     session.managerConnectedAt=Date.now();session.supportsTraffic=msg.capabilities?.traffic===6;
     session.managerMutedUntil=localRule(identity,'mute',steamId)?.until??0;
     replicator.initialize(session);sessions.set(session.id,session);sectorScheduler?.register(session,now);names.set(name.toLowerCase(),session.id);if(identity)identities.set(identity,session.id);publicCache.at=-Infinity;clearTimeout(joinTimer);log('Player joined: '+name);
-    send(socket,{type:'welcome',game,mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,devTools:devToolsAllowed(devTools,session.staff),tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
+    send(socket,{type:'welcome',game,mapRevision:content?.revision??null,...(options.modules?{modules:{schema:1,phone:phoneEnabled,classicChat:Boolean(classicChat)}}:{}),protocol:PROTOCOL,id:session.id,steamId:session.steamId,devTools:devToolsAllowed(devTools,session.staff),tickHz,gameVersion:GAME_VERSION,serverVersion:SERVER_VERSION,capabilities,limits:{maxPlayers,nearbyPlayers:nearbyLimit,syncRadius:radius,localChatRadius:chatRadius}});chat?.join(session);if(listed&&!staff)messages.tell(session,'You joined through an address this server does not know, so your staff powers are off. Use its main address.');modules?.playerEvent('onJoin',session);try{Promise.resolve(phones?.join(session)).catch(error=>{log('Phone unavailable : '+error.message);send(socket,{type:'phone_state',state:{available:false}});});}catch(error){log("Phone unavailable : "+error.message);send(socket,{type:"phone_state",state:{available:false}});}    return;
    }
    session.lastSeen=now;if(trafficService.handle(session,msg))return;if(msg.type==='network_probe_ack'){if(session.probeAt!==undefined&&msg.token===session.probeToken){session.rttMs=now-session.probeAt;session.probeAt=undefined;}return;}if(msg.type==='ping'){send(socket,{type:'pong',echo:msg.echo});return;}if(dispatcher.handle(session,msg)||phones?.handle(session,msg)||(chat??messages).handle(session,msg))return;
    if((!chat&&msg.type==='chat')||(!phones&&msg.type==='phone_request'))return;
@@ -184,7 +194,8 @@ export async function createRelay(options={}){
    if(teleport)for(const id of session.watchers){const viewer=sessions.get(id);if(viewer)viewer.interestAt=-Infinity;}
    metrics.acceptedStates++;updateEncodedState(session);
   };
-  readLines(socket,receive,65536);
+  // Whatever one player sends may only end that player's connection, never the server.
+  readLines(socket,msg=>{try{receive(msg);}catch(error){rejected=true;log('Connection closed after a message that could not be handled: '+String(error?.message).replace(/[^\x20-\x7e]/g,'').slice(0,200));socket.destroy();}},65536);
   socket.on('data',chunk=>{ingress+=chunk.length;if(ingress>524288)socket.destroy();});
  };
  const healthSnapshot=()=>({service:'HeavyMP',game,map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});
@@ -198,7 +209,11 @@ export async function createRelay(options={}){
   }
   if(request.method==='GET'&&(url.pathname==='/'||url.pathname==='/health')){response.writeHead(200,{'Content-Type':'application/json'});response.end(JSON.stringify(healthSnapshot()));}else{response.writeHead(404);response.end();}
  });
- let websocketServer;if(!options.plaintext){server.headersTimeout=10000;server.requestTimeout=15000;websocketServer=new WebSocketServer({noServer:true,maxPayload:65536,perMessageDeflate:false});server.on('upgrade',(request,socket,head)=>{if(request.url!==WEBSOCKET_PATH){socket.destroy();return;}websocketServer.handleUpgrade(request,socket,head,ws=>{const stream=createWebSocketStream(ws);Object.defineProperty(stream,'transportBuffered',{get:()=>ws.bufferedAmount});stream.on('error',()=>{});accept(stream);});});}
+ let websocketServer;if(!options.plaintext){server.headersTimeout=10000;server.requestTimeout=15000;websocketServer=new WebSocketServer({noServer:true,maxPayload:65536,perMessageDeflate:false});server.on('upgrade',(request,socket,head)=>{if(request.url!==WEBSOCKET_PATH){socket.destroy();return;}
+  const release=connectionLimits.open(clientAddress(request.socket.remoteAddress,request.headers['x-forwarded-for']));if(!release){metrics.refusedConnections++;socket.on('error',()=>{});socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');return;}socket.once('close',release);
+  const nonce=request.identityNonce=randomBytes(32).toString('hex');
+  websocketServer.handleUpgrade(request,socket,head,ws=>{const stream=createWebSocketStream(ws);Object.defineProperty(stream,'transportBuffered',{get:()=>ws.bufferedAmount});stream.on('error',()=>{});accept(stream,nonce);});});
+  websocketServer.on('headers',(headers,request)=>headers.push(IDENTITY_HEADER+': '+request.identityNonce));}
  server.on('connection',socket=>{sockets.add(socket);socket.on('error',()=>{});socket.once('close',()=>sockets.delete(socket));if(sockets.size>maxPlayers*2+8)socket.destroy();});
  function pumpConfiguration(s,now){
   for(let n=0;n<2;n++){s.transferKind=!s.transferKind;const trailer=s.transferKind,pending=trailer?s.pendingTrailers:s.pendingConfigs,key=trailer?'trailerTransfer':'carTransfer';let transfer=s[key];
@@ -229,6 +244,6 @@ export async function createRelay(options={}){
   };batch();
  };
  const timer=setInterval(tick,1000/tickHz);
- try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPort,host,resolve);});}catch(error){clearInterval(timer);histogram.disable();phones?.close();await chat?.close();await vtc.close();await dispatcher.close();throw error;}
- return {moduleStatus:()=>modules?.status()??[],managerApplyRules(rules){managerRules=validRules({schema:1,rules});for(const s of sessions.values()){s.managerMutedUntil=localRule(s.identityHash,'mute',s.steamId)?.until??0;const ban=localRule(s.identityHash,'ban',s.steamId);if(ban)kickSession(s,'banned',{scope:'game',until:new Date(ban.until).toISOString(),reason:ban.reason});}return {ok:true};},managerModerate({identity,steamId,action,reason}){const s=sessions.get(identities.get(identity))??bySteam(steamId);if(!s)return {ok:false,error:'player_not_found'};if(action==='kick')kickSession(s,'kicked',{reason});else if(action==='warn')messages.tell(s,'Warning: '+reason);else return {ok:false,error:'invalid_action'};return {ok:true};},managerSnapshot({includePlayers=true}={}){const now=performance.now();return {health:healthSnapshot(),players:includePlayers?[...sessions.values()].map(s=>({id:s.id,steamId:s.steamId,identity:s.identityHash,name:s.name,pingMs:Number.isFinite(s.rttMs)?Math.round(s.rttMs):null,inGame:!!(s.lastState&&!s.lastState.paused&&now-s.stateAt<1500),position:s.lastState&&now-s.stateAt<1500?{x:s.lastState.x,y:s.lastState.y,z:s.lastState.z,heading:s.lastState.heading}:null,truck:s.lastState?.truck?.identity??null,trailerCount:trailerSegments(s.lastState).length,mutedUntil:s.managerMutedUntil??0,connectedAt:s.managerConnectedAt??null,ageMs:s.lastState?Math.round(now-s.stateAt):null})):[]};},managerKick(steamId,reason,playerId){const s=sessions.get(playerId)??bySteam(steamId);if(!s)return {ok:false,error:'player_not_found'};kickSession(s,'kicked',{reason});return {ok:true};},server,sessions,index,metrics,tickHz,maxPlayers,nearbyLimit,address:server.address(),missionsDiagnostics(target=''){const value=String(target).trim(),matches=[...sessions.values()].filter(s=>!value||s.identityHash===value||s.id===value||s.name.toLowerCase()===value.toLowerCase());if(matches.length!==1)return {ok:false,error:matches.length?'Multiple players match. Specify a player name, ID or fingerprint.':'Player is not connected.'};const diagnostic=dispatcher.diagnostics?.(matches[0]);return diagnostic?{ok:true,diagnostic}:{ok:false,error:'Local mission diagnostics are unavailable for this player.'};},fakeCall(target){return closing?{ok:false,error:'Server is shutting down.'}:phones?phones.fakeCall(target):{ok:false,error:'Phone module disabled.'};},announce(text){return closing?{ok:false,recipients:0}:messages.announce(text);},async close(){closing=true;clearInterval(timer);histogram.disable();await chat?.close();await vtc.close();phones?.close();await dispatcher.close();for(const socket of sockets)socket.destroy();if(websocketServer)for(const ws of websocketServer.clients)ws.terminate();await new Promise(resolve=>server.close(resolve));}};
+ try{await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(listenPort,host,resolve);});}catch(error){clearInterval(timer);histogram.disable();phones?.close();await chat?.close();await vtc.close();await dispatcher.close();playerIdentities.close();throw error;}
+ return {moduleStatus:()=>modules?.status()??[],managerApplyRules(rules){managerRules=validRules({schema:1,rules});for(const s of sessions.values()){s.managerMutedUntil=localRule(s.identityHash,'mute',s.steamId)?.until??0;const ban=localRule(s.identityHash,'ban',s.steamId);if(ban)kickSession(s,'banned',{scope:'game',until:new Date(ban.until).toISOString(),reason:ban.reason});}return {ok:true};},managerModerate({identity,steamId,action,reason}){const s=sessions.get(identities.get(identity))??bySteam(steamId);if(!s)return {ok:false,error:'player_not_found'};if(action==='kick')kickSession(s,'kicked',{reason});else if(action==='warn')messages.tell(s,'Warning: '+reason);else return {ok:false,error:'invalid_action'};return {ok:true};},managerSnapshot({includePlayers=true}={}){const now=performance.now();return {health:healthSnapshot(),players:includePlayers?[...sessions.values()].map(s=>({id:s.id,steamId:s.steamId,identity:s.identityHash,name:s.name,pingMs:Number.isFinite(s.rttMs)?Math.round(s.rttMs):null,inGame:!!(s.lastState&&!s.lastState.paused&&now-s.stateAt<1500),position:s.lastState&&now-s.stateAt<1500?{x:s.lastState.x,y:s.lastState.y,z:s.lastState.z,heading:s.lastState.heading}:null,truck:s.lastState?.truck?.identity??null,trailerCount:trailerSegments(s.lastState).length,mutedUntil:s.managerMutedUntil??0,connectedAt:s.managerConnectedAt??null,ageMs:s.lastState?Math.round(now-s.stateAt):null})):[]};},managerKick(steamId,reason,playerId){const s=sessions.get(playerId)??bySteam(steamId);if(!s)return {ok:false,error:'player_not_found'};kickSession(s,'kicked',{reason});return {ok:true};},server,sessions,index,metrics,tickHz,maxPlayers,nearbyLimit,address:server.address(),missionsDiagnostics(target=''){const value=String(target).trim(),matches=[...sessions.values()].filter(s=>!value||s.identityHash===value||s.id===value||s.name.toLowerCase()===value.toLowerCase());if(matches.length!==1)return {ok:false,error:matches.length?'Multiple players match. Specify a player name, ID or fingerprint.':'Player is not connected.'};const diagnostic=dispatcher.diagnostics?.(matches[0]);return diagnostic?{ok:true,diagnostic}:{ok:false,error:'Local mission diagnostics are unavailable for this player.'};},fakeCall(target){return closing?{ok:false,error:'Server is shutting down.'}:phones?phones.fakeCall(target):{ok:false,error:'Phone module disabled.'};},announce(text){return closing?{ok:false,recipients:0}:messages.announce(text);},async close(){closing=true;clearInterval(timer);histogram.disable();await chat?.close();await vtc.close();phones?.close();await dispatcher.close();playerIdentities.close();for(const socket of sockets)socket.destroy();if(websocketServer)for(const ws of websocketServer.clients)ws.terminate();await new Promise(resolve=>server.close(resolve));}};
 }

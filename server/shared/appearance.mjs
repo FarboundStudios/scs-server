@@ -63,7 +63,7 @@ export function appearanceChunks(a,trailer=false){
  return result;
 }
 export function acceptAppearancePart(previous,msg,now,trailer=false,maxAge=5000){
- if(!/^[a-f0-9]{64}$/.test(msg.revision)||!Number.isInteger(msg.total)||msg.total<1||msg.total>64||!Number.isInteger(msg.index)||msg.index<0||msg.index>=msg.total||typeof msg.data!=='string'||msg.data.length>4000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(msg.data))return null;
+ if(typeof msg.revision!=='string'||!/^[a-f0-9]{64}$/.test(msg.revision)||!Number.isInteger(msg.total)||msg.total<1||msg.total>64||!Number.isInteger(msg.index)||msg.index<0||msg.index>=msg.total||typeof msg.data!=='string'||msg.data.length>4000||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(msg.data))return null;
  let pending=previous;
  if(msg.index===0)pending={revision:msg.revision,total:msg.total,at:now,parts:[],bytes:0};
  if(!pending||pending.revision!==msg.revision||pending.total!==msg.total||pending.parts.length!==msg.index||now-pending.at>maxAge)return null;

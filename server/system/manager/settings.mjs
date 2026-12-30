@@ -5,7 +5,7 @@ const number=(key,label,group,min,max,value,step=1)=>({key,label,group,type:'num
 const flag=(key,label,group,value)=>({key,label,group,type:'select',options:['true','false'],default:String(value)});
 export const SETTINGS=[
  {key:'ROOM',label:'Room name',group:'Access',type:'text',default:'HeavyMP',pattern:/^[A-Za-z0-9_-]{1,32}$/},
- number('MAX_PLAYERS','Maximum players','Access',2,5000,5000),flag('STAFF_ONLY','Staff-only access','Access',false),
+ number('MAX_PLAYERS','Maximum players','Access',2,5000,5000),number('MAX_CONNECTIONS_PER_ADDRESS','Connections per address','Access',0,5000,10),flag('STAFF_ONLY','Staff-only access','Access',false),flag('REQUIRE_SIGNED_IDENTITIES','Require signed identities','Access',false),
  flag('STEAM_REQUIRED','Require a Steam account','Access',false),
  {key:'DEV_TOOLS',label:'In-game console and developer keys',group:'Access',type:'select',options:['off','staff','all'],default:'off'},
  {key:'MOD_VEHICLE_POLICY',label:'Trucks and trailers from unknown mods',group:'Access',type:'select',options:['kick','replace','off'],default:'kick'},
