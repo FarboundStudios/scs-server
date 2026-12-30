@@ -1,6 +1,7 @@
 import {SectorScheduler} from './sectors.mjs';
 import {createTrafficService} from './traffic-service.mjs';
 import {createCollisionZones} from './no-collision-zones.mjs';
+import {clientAddress,createConnectionLimits} from './connection-limits.mjs';
 import {createDispatcher} from './dispatch.mjs';
 import {staffOnlySetting} from './access.mjs';
 import {NetworkMetrics} from './network-metrics.mjs';
@@ -47,6 +48,7 @@ export async function createRelay(options={}){
  const maxPlayers=integer(options.maxPlayers??5000,1,MAX_SERVER_PLAYERS,'MAX_PLAYERS'),nearbyLimit=integer(options.nearbyLimit??32,1,MAX_NEARBY_PLAYERS,'MAX_NEARBY_PLAYERS'),radius=integer(options.radius??1000,200,3000,'SYNC_RADIUS'),tickHz=integer(options.tickHz??20,10,1000,'TICK_HZ');
  const cellSize=integer(options.cellSize??250,50,4000,'GRID_CELL_SIZE'),interestMs=integer(options.interestMs??200,50,1000,'INTEREST_INTERVAL_MS'),candidateBudget=integer(options.candidateBudget??512,64,4096,'INTEREST_CANDIDATE_BUDGET');
  const chatRadius=integer(options.chatRadius??500,50,2000,'LOCAL_CHAT_RADIUS'),globalChatRate=integer(options.globalChatRate??6,1,20,'GLOBAL_CHAT_RATE');
+ const connectionLimits=createConnectionLimits({limit:integer(options.maxConnectionsPerAddress??10,0,5000,'MAX_CONNECTIONS_PER_ADDRESS')});
  const stateTtl=options.stateTtl??1500,idleMs=options.idleMs??10000,maxConfigBytes=integer(options.maxConfigBytes??512*1024*1024,1048576,2147483648,'MAX_CONFIG_BYTES');
  if(!/^[A-Za-z0-9_-]{1,32}$/.test(room))throw Error('Invalid room name');if(options.plaintext&&!isLoopback(host))throw Error('Plaintext mode is limited to loopback addresses');
  const sessions=new Map(),names=new Map(),identities=new Map(),sockets=new Set(),index=new SpatialIndex(cellSize),log=options.log??console.log;
@@ -81,7 +83,7 @@ export async function createRelay(options={}){
   if (!['public', 'private'].includes(spec?.visibility)) throw Error('Choose public or private mission visibility.');
   return dispatcher.request(session, 'create', {spec, requestId: randomUUID()});
  });
- const metrics={incomingMessages:0,acceptedStates:0,throttledStates:0,sequenceGaps:0,probeTimeouts:0,statePackets:0,stateBytes:0,syncOutBytes:0,skippedTicks:0,slowClients:0,lastTickMs:0,maxTickMs:0,assetBytes:0,effectiveNearbyLimit:nearbyLimit,effectiveTickHz:tickHz,assemblyBytes:0};
+ const metrics={incomingMessages:0,acceptedStates:0,throttledStates:0,sequenceGaps:0,refusedConnections:0,probeTimeouts:0,statePackets:0,stateBytes:0,syncOutBytes:0,skippedTicks:0,slowClients:0,lastTickMs:0,maxTickMs:0,assetBytes:0,effectiveNearbyLimit:nearbyLimit,effectiveTickHz:tickHz,assemblyBytes:0};
  let assemblyBytes=0,configTokens=16*1024*1024,configRefill=performance.now(),nextTickAt=0,assetBytes=0,closing=false,ticking=false,lastAdapt=0,stableTicks=0,joinTokens=200,joinAt=performance.now(),publicCache={at:0,players:[]};
  const histogram=monitorEventLoopDelay({resolution:20});histogram.enable();
  const write=(socket,line)=>{const queued=Math.max(socket.writableLength??0,socket.transportBuffered??0);if(queued>262144){socket.destroy();return false;}if(queued>65536)return false;const okay=sendSerialized(socket,line);if(okay)metrics.syncOutBytes+=Buffer.byteLength(line)+1;return okay;};
@@ -183,7 +185,9 @@ export async function createRelay(options={}){
   }
   if(request.method==='GET'&&(url.pathname==='/'||url.pathname==='/health')){response.writeHead(200,{'Content-Type':'application/json'});response.end(JSON.stringify(healthSnapshot()));}else{response.writeHead(404);response.end();}
  });
- let websocketServer;if(!options.plaintext){server.headersTimeout=10000;server.requestTimeout=15000;websocketServer=new WebSocketServer({noServer:true,maxPayload:65536,perMessageDeflate:false});server.on('upgrade',(request,socket,head)=>{if(request.url!==WEBSOCKET_PATH){socket.destroy();return;}websocketServer.handleUpgrade(request,socket,head,ws=>{const stream=createWebSocketStream(ws);Object.defineProperty(stream,'transportBuffered',{get:()=>ws.bufferedAmount});stream.on('error',()=>{});accept(stream);});});}
+ let websocketServer;if(!options.plaintext){server.headersTimeout=10000;server.requestTimeout=15000;websocketServer=new WebSocketServer({noServer:true,maxPayload:65536,perMessageDeflate:false});server.on('upgrade',(request,socket,head)=>{if(request.url!==WEBSOCKET_PATH){socket.destroy();return;}
+  const release=connectionLimits.open(clientAddress(request.socket.remoteAddress,request.headers['x-forwarded-for']));if(!release){metrics.refusedConnections++;socket.on('error',()=>{});socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');return;}socket.once('close',release);
+  websocketServer.handleUpgrade(request,socket,head,ws=>{const stream=createWebSocketStream(ws);Object.defineProperty(stream,'transportBuffered',{get:()=>ws.bufferedAmount});stream.on('error',()=>{});accept(stream);});});}
  server.on('connection',socket=>{sockets.add(socket);socket.on('error',()=>{});socket.once('close',()=>sockets.delete(socket));if(sockets.size>maxPlayers*2+8)socket.destroy();});
  function pumpConfiguration(s,now){
   for(let n=0;n<2;n++){s.transferKind=!s.transferKind;const trailer=s.transferKind,pending=trailer?s.pendingTrailers:s.pendingConfigs,key=trailer?'trailerTransfer':'carTransfer';let transfer=s[key];

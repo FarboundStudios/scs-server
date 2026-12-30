@@ -311,7 +311,9 @@ export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,s
    });})().catch(()=>socket.destroy());return;
   }
   if(req.url!=='/heavymp'||supervisor.state!=='running'||!supervisor.port){socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');return;}
-  const upstream=http.request({host:'127.0.0.1',port:supervisor.port,path:req.url,method:req.method,headers:req.headers});
+  // The game process limits connections per address, so it has to know who this one is from.
+  const forwarded=[req.headers['x-forwarded-for'],req.socket.remoteAddress].filter(Boolean).join(', ');
+  const upstream=http.request({host:'127.0.0.1',port:supervisor.port,path:req.url,method:req.method,headers:{...req.headers,'x-forwarded-for':forwarded}});
   upstream.on('upgrade',(reply,remote,remoteHead)=>{socket.write('HTTP/1.1 101 Switching Protocols\r\n'+reply.rawHeaders.reduce((s,v,i)=>s+(i%2?v+'\r\n':v+': '),'')+'\r\n');if(remoteHead.length)socket.write(remoteHead);if(head.length)remote.write(head);remote.pipe(socket).pipe(remote);remote.on('error',()=>socket.destroy());socket.on('error',()=>remote.destroy());socket.on('close',()=>remote.destroy());});
   upstream.on('response',reply=>{reply.resume();socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');});upstream.on('error',()=>socket.destroy());socket.on('close',()=>upstream.destroy());upstream.end();
  });
