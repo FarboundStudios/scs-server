@@ -260,6 +260,9 @@ endpoint reports stopped instances with HTTP 200.
   `JOB_REPORTS=true`) to save every job players finish, with the kilometres
   driven, and read them on the **Jobs** page. It is off by default. See
   [finished jobs](docs/job-reports.md).
+- `TIME_WEATHER_COMMANDS` and `FIX_COMMAND` choose who may use the `/time`,
+  `/weather` and `/fix` chat commands: `all` (default), `staff` (in-game staff
+  from `STAFF_IDENTITIES`) or `off`.
 - Use the Manager for the console, player list, live map, settings, backups,
   schedules, logs and moderation. The operator CLI is also available via
   `npm run console -- help`.

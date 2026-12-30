@@ -10,6 +10,14 @@ export function staffOnlySetting(value=false,name='STAFF_ONLY'){
  throw Error(name+' must be true or false (1 or 0).');
 }
 
+// Who may use a chat command such as /time, /weather or /fix.
+// all: every player (default), staff: local staff only, off: nobody.
+export function commandSetting(value,key){
+ const v=String(value??'all').trim().toLowerCase();
+ if(v==='off'||v==='staff'||v==='all')return v;
+ throw Error(key+' must be off, staff or all.');
+}
+
 function fingerprints(value,key,limit){
  const list=value.split(/[\s,]+/).map(token=>token.toLowerCase()).filter(Boolean);
  if(list.length>limit||list.some(token=>!/^[a-f0-9]{64}$/.test(token)))throw Error(key+' must contain up to '+limit+' client fingerprints.');

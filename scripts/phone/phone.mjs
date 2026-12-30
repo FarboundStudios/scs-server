@@ -1,6 +1,6 @@
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
-import {phoneNumber,phoneText,requestId,iceServers} from './protocol.mjs';
+import {phoneNumber,phoneText,requestId,iceServers,smsMuted,SMS_MUTED} from './protocol.mjs';
 
 // Persistent identity/contacts/messages; voice packets never pass through the game relay.
 export function createPhoneNetwork({database=':memory:',ice,scope='community',now=Date.now,send}){
@@ -63,6 +63,7 @@ export function createPhoneNetwork({database=':memory:',ice,scope='community',no
   if(a==='sms'){
    const n=phoneNumber(d.number),text=phoneText(d.text);if(!n||n===own||!lookup.get(n)||!text)throw Error('Invalid number or message.');
    const existing=q('SELECT * FROM sms WHERE owner=? AND request=?').get(own,msg.id);if(existing){if(existing.recipient!==n||existing.text!==text)throw Error('Identifier already in use.');reply(true,{message:existing});return true;}
+   if(smsMuted(s,t))throw Error(SMS_MUTED);
    if(t-(s.phoneSmsAt??0)<800)throw Error('Patiente avant un nouveau message.');s.phoneSmsAt=t;
    const m={id:randomUUID(),sender:own,recipient:n,text,at:t};q('INSERT INTO sms VALUES(?,?,?,?,?,?,?)').run(m.id,msg.id,own,own,n,text,t);const count=q('SELECT COUNT(*) n FROM sms').get().n;if(count>100000)q('DELETE FROM sms WHERE rowid IN (SELECT rowid FROM sms ORDER BY at LIMIT 1000)').run();emit(online.get(n),{kind:'sms',message:m});emit(s,{kind:'sms',message:m});reply(true,{message:m});return true;
   }
