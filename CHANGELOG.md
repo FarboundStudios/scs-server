@@ -6,6 +6,7 @@
 
 - A malformed vehicle or trailer configuration no longer stops the server. A message that cannot be handled now closes only the connection it came from.
 - `MAX_CONNECTIONS_PER_ADDRESS` (default `10`, `0` for no limit, also in the Manager settings) limits the open connections of one internet address, and how fast it can open new ones. Reverse proxies must send `X-Forwarded-For`; private addresses are not limited.
+- Missions keep working when their storage is full: the oldest events, remembered requests and unused missions make room. Deliveries under way are kept.
 ## 1.1.4 - 2026-12-17
 
 ### Added
