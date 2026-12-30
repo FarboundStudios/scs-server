@@ -2,7 +2,7 @@ import {SectorScheduler} from './sectors.mjs';
 import {createTrafficService} from './traffic-service.mjs';
 import {createCollisionZones} from './no-collision-zones.mjs';
 import {createDispatcher} from './dispatch.mjs';
-import {staffOnlySetting} from './access.mjs';
+import {staffOnlySetting,commandSetting} from './access.mjs';
 import {NetworkMetrics} from './network-metrics.mjs';
 import {serveMapContent} from './content.mjs';
 import net from 'node:net';
@@ -55,6 +55,7 @@ export async function createRelay(options={}){
  const localStaff=new Set(options.localStaff??[]);
  const staffOnly=staffOnlySetting(options.staffOnly);
  const devTools=devToolsSetting(options.devTools);
+ const worldCommands=commandSetting(options.worldCommands,'TIME_WEATHER_COMMANDS'),fixCommand=commandSetting(options.fixCommand,'FIX_COMMAND');
  if(staffOnly&&!localStaff.size)throw Error('Staff-only mode requires a local staff list.');
  const localPermissions={can:s=>s.staff===true,priority:s=>s.staff===true?1:0};
  function kickSession(s,code,details={}){send(s.socket,{type:'error',code,...details});s.socket.end();setTimeout(()=>s.socket.destroy(),1500).unref?.();}
@@ -62,7 +63,7 @@ export async function createRelay(options={}){
  const modules=options.modules??createModulesRuntime(await readModules(null),log);
  const messages=createServerMessages({sessions,onMessage:options.onChat,stateTtl});
  const chatContext={sessions,modules,messages,sendSerialized,world:worldTimeline,persistWorld:options.persistWorld,index,vtc,
-  localRadius:chatRadius,globalRate:globalChatRate,commands:helpers=>createCommands({sessions,moderation:localPermissions,kick:kickSession,tell:helpers.tell,announce:helpers.announce,depots:options.depots})};
+  localRadius:chatRadius,globalRate:globalChatRate,worldCommands,fixCommand,commands:helpers=>createCommands({sessions,moderation:localPermissions,kick:kickSession,tell:helpers.tell,announce:helpers.announce,depots:options.depots})};
  const classicChat=await modules.activateService('classic-chat',entry=>entry.create(chatContext));
  const phone=await modules.activateService('phone',async entry=>{
   const fallbackChat=classicChat?null:entry.createChat(chatContext);

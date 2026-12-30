@@ -16,6 +16,8 @@ export const SETTINGS=[
  flag('SECTOR_SCHEDULING','Adaptive sectors','Synchronization',true),number('SECTOR_WORK_BUDGET_MS','Sector work budget (ms)','Synchronization',.25,25,4,.25),
  flag('PLAYER_COLLISIONS','Player collisions','World',true),flag('NO_COLLISION_ZONES_ENABLED','Non-collision zones','World',true),number('TIME_SCALE','Game minutes per real minute','World',1,60,19),
  number('LOCAL_CHAT_RADIUS','Nearby chat radius (m)','Chat',50,2000,500),number('GLOBAL_CHAT_RATE','Global chat rate','Chat',1,20,6),
+ {key:'TIME_WEATHER_COMMANDS',label:'Who can use /time and /weather',group:'Chat',type:'select',options:['off','staff','all'],default:'all'},
+ {key:'FIX_COMMAND',label:'Who can use /fix',group:'Chat',type:'select',options:['off','staff','all'],default:'all'},
  flag('TRAFFIC_ENABLED','Native traffic','Traffic',false),number('TRAFFIC_MAX_VEHICLES','Vehicles per source','Traffic',1,0x3fffffff,32),
  number('TRAFFIC_GLOBAL_MAX_VEHICLES','Global vehicle budget','Traffic',1,0x3fffffff,128),number('TRAFFIC_VIEW_RADIUS','View radius (m)','Traffic',100,1500,750),number('TRAFFIC_HZ','Traffic updates (Hz)','Traffic',2,10,10),
  number('TRAFFIC_SOURCE_GRACE_MS','Source grace period (ms)','Traffic',0,1500,750),number('TRAFFIC_SOURCE_TIMEOUT_MS','Source timeout (ms)','Traffic',1500,15000,3000),number('TRAFFIC_SOURCE_WARMUP_MS','Source warm-up (ms)','Traffic',3000,60000,15000),
