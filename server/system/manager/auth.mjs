@@ -1,6 +1,6 @@
 import {randomBytes,createHash,timingSafeEqual} from 'node:crypto';
 import {steamProfile} from './steam-profile.mjs';
-const PROVIDER='https://steamcommunity.com/openid/login',NS='http://specs.openid.net/auth/2.0';
+import {PROVIDER,NS,confirmSteamAnswer} from '../steam-openid.mjs';
 const digest=v=>createHash('sha256').update(v).digest('hex');
 const random=()=>randomBytes(32).toString('hex');
 export function cookies(header=''){const result={};for(const part of header.split(';')){const at=part.indexOf('=');if(at>0)result[part.slice(0,at).trim()]=part.slice(at+1).trim();}return result;}
@@ -20,16 +20,7 @@ export class ManagerAuth {
  async callback(url,header){
   this.prune();const token=cookies(header)[this.cookieKey('hvmp_login')];if(!/^[a-f0-9]{64}$/.test(token??''))throw Error('invalid_login');const state=this.pending.get(digest(token));this.pending.delete(digest(token));
   const p=url.searchParams;if(!state||state.expires<this.now()||!sameToken(p.get('state'),state.state))throw Error('invalid_login');
-  for(const k of p.keys())if(p.getAll(k).length!==1)throw Error('invalid_assertion');
-  const claim=p.get('openid.claimed_id'),identity=p.get('openid.identity'),id=/^https:\/\/steamcommunity\.com\/openid\/id\/(\d{17})$/.exec(claim??'')?.[1];
-  const signed=new Set((p.get('openid.signed')??'').split(','));
-  if(p.get('openid.ns')!==NS||p.get('openid.mode')!=='id_res'||p.get('openid.op_endpoint')!==PROVIDER||!id||identity!==claim||p.get('openid.return_to')!==state.returnTo||!['op_endpoint','claimed_id','identity','return_to','response_nonce','assoc_handle'].every(k=>signed.has(k)))throw Error('invalid_assertion');
-  const nonce=p.get('openid.response_nonce')??'',stamp=Date.parse(nonce.slice(0,20));if(nonce.length>255||!Number.isFinite(stamp)||Math.abs(this.now()-stamp)>600000||this.nonces.has(nonce))throw Error('invalid_nonce');
-  const body=new URLSearchParams();for(const [k,v]of p)if(k.startsWith('openid.')){if(v.length>2048)throw Error('invalid_assertion');body.set(k,v);}body.set('openid.mode','check_authentication');if(body.toString().length>16384)throw Error('invalid_assertion');
-  const response=await this.fetchImpl(PROVIDER,{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{'content-type':'application/x-www-form-urlencoded'},body:body.toString()});
-  if(!response.ok){await response.body?.cancel();throw Error('steam_unavailable');}
-  let text='';for await(const b of response.body){text+=Buffer.from(b).toString('utf8');if(text.length>4096)throw Error('invalid_assertion');}if(!/^is_valid:true\r?$/m.test(text))throw Error('invalid_assertion');
-  if(this.nonces.size>=2048)throw Error('auth_busy');this.nonces.set(nonce,this.now()+600000);
+  const id=await confirmSteamAnswer(p,{acceptsReturnTo:address=>address===state.returnTo,nonces:this.nonces,now:this.now,fetchImpl:this.fetchImpl});
   if(!this.roleFor(id))throw Error('access_denied');if(this.sessions.size>=256)throw Error('auth_busy');
   const profile=await steamProfile(id,this.fetchImpl,{saved:this.profiles.get(id),report:this.profileLog});
   if(!this.roleFor(id))throw Error('access_denied');if(this.sessions.size>=256)throw Error('auth_busy');
