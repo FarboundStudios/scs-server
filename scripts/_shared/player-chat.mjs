@@ -1,6 +1,6 @@
 import {performance} from 'node:perf_hooks';
 import {randomUUID} from 'node:crypto';
-export function createChat({sessions,world,persistWorld=()=>{},index=null,vtc=null,localRadius=500,globalRate=6,moderation=null,commands=null,modules=null,messages,sendSerialized}){
+export function createChat({sessions,world,persistWorld=()=>{},index=null,vtc=null,localRadius=500,globalRate=6,worldCommands='all',fixCommand='all',moderation=null,commands=null,modules=null,messages,sendSerialized}){
  const history=[],companyHistory=new Map();let persistence=Promise.resolve(),worldAt=0;
  const traffic=new Map();let deliveryTokens=10000,deliveryAt=performance.now();
  const deliveries=count=>{const now=performance.now(),rate=Math.max(1000,sessions.size*8);deliveryTokens=Math.min(rate*2,deliveryTokens+(now-deliveryAt)*rate/1000);deliveryAt=now;if(deliveryTokens<count)return false;deliveryTokens-=count;return true;};
@@ -16,6 +16,9 @@ export function createChat({sessions,world,persistWorld=()=>{},index=null,vtc=nu
  }
  const announce=text=>messages.announce(text);
  const staff=commands?commands({tell,announce}):null;
+ // The server owner decides who may use /time, /weather and /fix: off, staff or all.
+ const mayUse=(s,setting)=>setting==='all'||(setting==='staff'&&s.staff===true);
+ const refuse=(s,setting,command)=>{if(mayUse(s,setting))return false;tell(s,setting==='staff'?'Only staff can use /'+command+' on this server.':'/'+command+' is turned off on this server.');return true;};
  const save=()=>{const settings=world.settings();persistence=persistence.then(()=>persistWorld(settings)).catch(error=>console.error('Could not save time or weather:',error.message));};
  return {tell,
   announce,
@@ -29,10 +32,10 @@ export function createChat({sessions,world,persistWorld=()=>{},index=null,vtc=nu
    if(text.startsWith('/')){const [raw,...args]=text.slice(1).split(/\s+/),command=raw.toLowerCase();
     if(['g','l','v'].includes(command)){channel={g:'global',l:'local',v:'vtc'}[command];text=args.join(' ').trim();if(!text){tell(s,'Enter a message after /'+command+'.');return true;}}
     else if(command==='vtc'){if(vtc)vtc.handle(s,args,tell);else tell(s,'VTCs are unavailable on this server.');return true;}
-    else if(command==='help'){tell(s,'/g message · /l message · /v message · /vtc info · /time HH:MM · /weather clear|rain|dynamic · /fix');const extra=staff?staff.available(s):[];if(extra.length)tell(s,'Moderation: '+extra.join(' · '));const scripts=modules?.commands()??[];for(let i=0;i<scripts.length;i+=5)tell(s,'Scripts : '+scripts.slice(i,i+5).join(' · '));return true;}
-    else if(command==='time'){if(Date.now()-worldAt<2000){tell(s,'Time or weather was just changed. Wait a moment and try again.');return true;}const match=/^(\d{1,2}):(\d{2})$/.exec(args[0]??'');if(args.length!==1||!match||+match[1]>23||+match[2]>59){tell(s,'Usage: /time HH:MM.');return true;}worldAt=Date.now();world.setTime(+match[1]*60+ +match[2]);save();broadcast(sessions.values(),'HeavyMP',s.name+' sets the time to '+match[1].padStart(2,'0')+':'+match[2]+'.',true,'system');return true;}
-    else if(command==='weather'){if(Date.now()-worldAt<2000){tell(s,'Time or weather was just changed. Wait a moment and try again.');return true;}const mode=new Map([['clear','clear'],['sun','clear'],['soleil','clear'],['rain','rain'],['pluie','rain'],['dynamic','dynamic']]).get(args[0]?.toLowerCase());if(args.length!==1||!mode){tell(s,'Usage: /weather clear|rain|dynamic.');return true;}worldAt=Date.now();world.setWeather(mode);save();broadcast(sessions.values(),'HeavyMP',s.name+' sets the weather to '+{clear:'clear',rain:'rain',dynamic:'automatic cycle'}[mode]+'.',true,'system');return true;}
-    else if(command==='fix'&&!args.length){if(!s.lastState||performance.now()-s.stateAt>3000){tell(s,'Enter driving mode to repair your truck.');return true;}if(s.repairId&&Date.now()-s.repairAt<15000){tell(s,'A repair is already in progress.');return true;}s.repairId=randomUUID();s.repairAt=Date.now();sendSerialized(s.socket,JSON.stringify({type:'action',action:'repair',id:s.repairId}));tell(s,'Repair requested…');return true;}
+    else if(command==='help'){tell(s,'/g message · /l message · /v message · /vtc info'+(mayUse(s,worldCommands)?' · /time HH:MM · /weather clear|rain|dynamic':'')+(mayUse(s,fixCommand)?' · /fix':''));const extra=staff?staff.available(s):[];if(extra.length)tell(s,'Moderation: '+extra.join(' · '));const scripts=modules?.commands()??[];for(let i=0;i<scripts.length;i+=5)tell(s,'Scripts : '+scripts.slice(i,i+5).join(' · '));return true;}
+    else if(command==='time'){if(refuse(s,worldCommands,command))return true;if(Date.now()-worldAt<2000){tell(s,'Time or weather was just changed. Wait a moment and try again.');return true;}const match=/^(\d{1,2}):(\d{2})$/.exec(args[0]??'');if(args.length!==1||!match||+match[1]>23||+match[2]>59){tell(s,'Usage: /time HH:MM.');return true;}worldAt=Date.now();world.setTime(+match[1]*60+ +match[2]);save();broadcast(sessions.values(),'HeavyMP',s.name+' sets the time to '+match[1].padStart(2,'0')+':'+match[2]+'.',true,'system');return true;}
+    else if(command==='weather'){if(refuse(s,worldCommands,command))return true;if(Date.now()-worldAt<2000){tell(s,'Time or weather was just changed. Wait a moment and try again.');return true;}const mode=new Map([['clear','clear'],['sun','clear'],['soleil','clear'],['rain','rain'],['pluie','rain'],['dynamic','dynamic']]).get(args[0]?.toLowerCase());if(args.length!==1||!mode){tell(s,'Usage: /weather clear|rain|dynamic.');return true;}worldAt=Date.now();world.setWeather(mode);save();broadcast(sessions.values(),'HeavyMP',s.name+' sets the weather to '+{clear:'clear',rain:'rain',dynamic:'automatic cycle'}[mode]+'.',true,'system');return true;}
+    else if(command==='fix'&&!args.length){if(refuse(s,fixCommand,command))return true;if(!s.lastState||performance.now()-s.stateAt>3000){tell(s,'Enter driving mode to repair your truck.');return true;}if(s.repairId&&Date.now()-s.repairAt<15000){tell(s,'A repair is already in progress.');return true;}s.repairId=randomUUID();s.repairAt=Date.now();sendSerialized(s.socket,JSON.stringify({type:'action',action:'repair',id:s.repairId}));tell(s,'Repair requested…');return true;}
     else if(command==='script'&&modules){
       const [id,...parameters]=args;
       modules.command(id,parameters,s,text=>tell(s,text),announce,()=>sessions.get(s.id)===s);

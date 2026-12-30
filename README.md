@@ -184,6 +184,9 @@ endpoint reports stopped instances with HTTP 200.
   the participating instances.
 - Add scripts under `scripts/<name>/` and manage them in **Scripts**. The
   built-in chat, phone, mission example and hello module are included.
+- `TIME_WEATHER_COMMANDS` and `FIX_COMMAND` choose who may use the `/time`,
+  `/weather` and `/fix` chat commands: `all` (default), `staff` (in-game staff
+  from `STAFF_IDENTITIES`) or `off`.
 - Use the Manager for the console, player list, live map, settings, backups,
   schedules, logs and moderation. The operator CLI is also available via
   `npm run console -- help`.
