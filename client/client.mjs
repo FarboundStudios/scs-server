@@ -26,6 +26,7 @@ import {decodeCompact,encodeCompact,compactHasAnimation} from '../server/shared/
 import {MotionBuffer} from './smoothing.mjs';
 import {devToolsPacket} from '../server/shared/dev-tools.mjs';
 import {playerIdentity} from './identity.mjs';
+import {steamPass} from './steam.mjs';
 import {describeRefusal,refusalNotice,FATAL_REFUSALS} from '../server/shared/refusals.mjs';
 import {noticePacket} from '../server/shared/notice.mjs';
 import {MAX_NEARBY_PLAYERS,MAX_SERVER_PLAYERS} from '../server/shared/limits.mjs';
@@ -45,6 +46,10 @@ export async function createClient(config) {
   // Server being joined, so local tools can query it (see docs/player-location.md).
   const serverHost=config.host.includes(':')&&!config.host.startsWith('[')?`[${config.host}]`:config.host;
   const joined={host:config.host,port:serverPort,room:canonicalRoom(config.room),url:new URL(`${config.plaintext||config.localWebsocket?'http':'https'}://${serverHost}:${serverPort}`).origin};
+  // Servers that require a Steam account: ticketProvider(server) opens the sign-in and returns what Steam signed for that server.
+  const signIn=typeof config.ticketProvider==='function'?config.ticketProvider:null;
+  const savedPass=signIn?await steamPass(config.identityDirectory,joined.url,identity):null;
+  let steamAnswer=null,steamAskedAt=-Infinity;
   const status = { name: config.name, server: joined, collisions:false, connected: false, id: null, error: null, pingMs: null,
     telemetry: false, source: config.demo ? 'Simulation de test' : 'ETS2', players: [], renderer: null,
     gameVersion: GAME_VERSION, inGameVehicles: false };
@@ -83,6 +88,7 @@ export async function createClient(config) {
   let admissionRetries=config.retryPreviousAdmission===true?3:0;
   // Refus (du serveur de jeu ou du site au moment d'obtenir le ticket) : message clair, bannissement détaillé, arrêt si fatal.
   const refuse=msg=>{
+    if(msg.code==='steam_required'&&signIn&&performance.now()-steamAskedAt>600000){askSteam();return;}
     if(!welcomed&&admissionRetries>0&&['name_taken','identity_in_use'].includes(msg.code)){
       admissionRetries--;
       socket?.destroy();
@@ -92,6 +98,14 @@ export async function createClient(config) {
     status.ban=msg.code==='banned'?{scope:msg.scope??'game',until:msg.until??null,reason:msg.reason??null}:null;
     if(fatalCodes.has(msg.code)){stopped=true;status.refusal={code:msg.code,reason:typeof msg.reason==='string'?msg.reason.slice(0,200):null};refusalNotice_={text:refusalNotice(msg),sent:0,at:-Infinity};}
     socket?.destroy();publish();
+  };
+  // Once every ten minutes at most, so a server cannot keep opening the browser.
+  const askSteam=()=>{
+    steamAskedAt=performance.now();status.steamSignIn=true;status.error='Sign in with Steam in your browser to join this server.';
+    socket?.destroy();publish();
+    Promise.resolve().then(()=>signIn(joined.url)).then(answer=>{steamAnswer=answer;},error=>{
+      stopped=true;status.error='You did not finish the Steam sign-in this server needs. '+String(error?.message??'');
+    }).then(()=>{status.steamSignIn=false;publish();connect();});
   };
   const publish = () => {
     status.traffic=traffic.diagnostics();
@@ -201,14 +215,14 @@ export async function createClient(config) {
 
   const connect = () => {
     // Authenticate so the launcher can enable Play before ETS2 has opened the selected map.
-    if (stopped || socket) return;
+    if (stopped || socket || status.steamSignIn) return;
     welcomed = false;
     seq = 0;snapshotSequence=0;pingPending=false;sentStateMeta=null;lastUploadAt=-Infinity;uploadHz=20;
     const onConnect = () => {
       if (stopped || connection !== socket || connection.destroyed) return;
       lastServer = performance.now();
       send(socket, { type: 'join', protocol: PROTOCOL, game: config.game ?? 'ets2', gameVersion: GAME_VERSION, name: config.name,
-        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity, capabilities:{traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
+        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity,...(signIn?{steam:steamAnswer?{answer:steamAnswer}:{pass:savedPass.get()}}:{}), capabilities:{...(signIn?{steam:1}:{}),traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
     };
     if (config.plaintext) socket = net.connect({ host: config.host, port: serverPort }, onConnect);
     else {
@@ -238,6 +252,7 @@ export async function createClient(config) {
       if(welcomed&&(dispatchTransport.receive(msg)||(phoneEnabled&&phoneComms.receive(msg))))return;
       if(msg.type==='network_probe'&&welcomed&&Number.isSafeInteger(msg.token)){send(socket,{type:'network_probe_ack',token:msg.token});return;}
       if(msg.type==='vehicle_access'&&welcomed){status.staffVehicles=msg.staff===true;status.staffVehiclesAt=performance.now();return;}
+      if(msg.type==='steam_pass'&&signIn&&!welcomed){steamAnswer=null;void savedPass.save(msg.pass);return;}
       if (msg.type === 'welcome' && msg.protocol === PROTOCOL && typeof msg.id === 'string') {
         admissionRetries=0;
         traffic.capabilities(msg.capabilities);phoneComms.disconnect();dispatchTransport.disconnect();dispatchTransport.capabilities(msg.capabilities);welcomed = true; delay = 1000;

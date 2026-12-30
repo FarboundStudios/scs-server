@@ -1,11 +1,11 @@
-export function staffOnlySetting(value=false){
+export function staffOnlySetting(value=false,name='STAFF_ONLY'){
  if(typeof value==='boolean')return value;
  if(typeof value==='string'){
   const normalized=value.trim().toLowerCase();
   if(normalized==='true'||normalized==='1')return true;
   if(normalized==='false'||normalized==='0')return false;
  }
- throw Error('STAFF_ONLY must be true or false (1 or 0).');
+ throw Error(name+' must be true or false (1 or 0).');
 }
 
 export function staffIdentities(value=''){
