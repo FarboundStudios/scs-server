@@ -155,6 +155,9 @@ API describes one instance and stays available while the game is stopped.
 See [the discovery API and integration example](docs/discovery.md).
 To find which server a player is connected to (tools, bots, your own API), see
 [where is a player connected?](docs/player-location.md).
+To run the server from a hosting panel or a bot on the same machine (players,
+deliveries, announcements, kicks, bans and mutes), see
+[the operator API](docs/operator-api.md).
 
 Players using Steam’s `-homedir` option or a relocated HeavyMP cache need a
 launcher release that includes the compatible ETS2 bridge. If a player sees a
