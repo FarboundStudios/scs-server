@@ -138,7 +138,7 @@ export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,s
   }
   if(req.method==='GET'&&url.pathname==='/manager/api/guidance'){if(!operations?.guidance)return json(res,503,{error:'guidance_unavailable'});if(url.searchParams.get('refresh')==='1'&&Date.now()-(operations.guidance.context?.at??0)>5000)operations.guidance.invalidate();return json(res,200,await operations.guidance.view(session.profile.steamId));}
   if(req.method==='GET'&&operations){
-   const routes={scripts:()=>operations.scripts(),addons:()=>operations.addons.get(),backups:()=>operations.backups.list(),automation:()=>operations.automation.get(),moderation:()=>operations.moderation.get(),audit:()=>operations.audit(),diagnostics:()=>operations.diagnostics(),chat:()=>operations.chat.query(Object.fromEntries(url.searchParams))};
+   const routes={scripts:()=>operations.scripts(),addons:()=>operations.addons.get(),backups:()=>operations.backups.list(),automation:()=>operations.automation.get(),moderation:()=>operations.moderation.get(),audit:()=>operations.audit(),jobs:()=>operations.jobs(),diagnostics:()=>operations.diagnostics(),chat:()=>operations.chat.query(Object.fromEntries(url.searchParams))};
    if(Object.hasOwn(routes,route))return json(res,200,await routes[route]());
   }
   if(req.method==='GET'&&url.pathname==='/manager/api/logs'){const after=Number(url.searchParams.get('after')??0);return json(res,200,{entries:logs.since(Number.isSafeInteger(after)?after:0),dropped:logs.dropped});}

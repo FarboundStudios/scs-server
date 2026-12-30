@@ -2,6 +2,7 @@ import {createTrafficTransport} from './traffic.mjs';
 import {zonePacket,validZonePolicy} from '../server/shared/no-collision-zones.mjs';
 import {createDispatchTransport} from './dispatch-network.mjs';
 import {createDispatchService} from './dispatch-service.mjs';
+import {createJobReports} from './job-reports.mjs';
 import {dispatchJob} from '../server/shared/dispatch.mjs';
 import {createNativeDispatch} from './dispatch-native.mjs';
 import {homedir} from 'node:os';
@@ -74,6 +75,7 @@ export async function createClient(config) {
   const dispatchLocalData=()=>({connected:status.connected,telemetry:status.telemetry,speedKmh:latest?Math.abs(latest.speed)*3.6:null,vehicle:latest?.truck?.identity??null,job:latestJob,unavailableCompanies});
   const nativeDispatch=createNativeDispatch({send:packet=>{if(!config.vehiclePort)throw Error('The native game connection is unavailable.');udp.send(packet,port(config.vehiclePort,34063),'127.0.0.1');}});
   const dispatchService=createDispatchService({native:nativeDispatch,transport:dispatchTransport,home:config.ets2Home??join(homedir(),'Documents','Euro Truck Simulator 2'),directory:config.identityDirectory,scope:config.host+':'+serverPort,getData:dispatchLocalData,notify:dispatchNotify});
+  const jobReports=createJobReports({send:message=>send(socket,message),isConnected:()=>welcomed,directory:config.identityDirectory,scope:[config.host,serverPort,cleanName(config.name).toLowerCase()].join(':'),log:line=>console.error(line)});
   const traffic=createTrafficTransport({getPosition:()=>worldReady()&&latest?[latest.x,latest.y,latest.z]:null,send:message=>welcomed&&worldReady()&&send(socket,message),native:packet=>{if(config.vehiclePort)try{udp.send(packet,port(config.vehiclePort,34063),'127.0.0.1',()=>{});}catch{}}});
   const phoneComms=createPhoneTransport({send:message=>send(socket,message),isConnected:()=>welcomed&&phoneEnabled});
   const trimChat=()=>{const counts=new Map();status.chat=status.chat.slice().reverse().filter(m=>{const channel=m.channel??(m.system?'system':'global'),n=(counts.get(channel)??0)+1;counts.set(channel,n);return n<=40;}).reverse();};
@@ -144,7 +146,8 @@ export async function createClient(config) {
     if(msg.type==='dispatch_job'){
       if(buffer.length>=8192||msg.job?.supported!==true||typeof msg.job.active!=='boolean')return;
       try{latestJob=dispatchJob(msg.job);}catch{return;}
-      void dispatchService.observe(latestJob).catch(error=>console.error('Missions: '+error.message));return;
+      void dispatchService.observe(latestJob).catch(error=>console.error('Missions: '+error.message));
+      const truck=latest?.truck?.identity;void jobReports.observe({...latestJob,vehicle:truck?{brand:truck.brand,model:truck.model}:null});return;
     }
     if(msg.type!=='telemetry'||buffer.length>60000)return;
     const state = validState(msg.state);
@@ -235,12 +238,12 @@ export async function createClient(config) {
     readLines(socket, msg => {
       lastServer = performance.now();
       if(worldReady()&&traffic.handle(msg))return;
-      if(welcomed&&(dispatchTransport.receive(msg)||(phoneEnabled&&phoneComms.receive(msg))))return;
+      if(welcomed&&(dispatchTransport.receive(msg)||jobReports.receive(msg)||(phoneEnabled&&phoneComms.receive(msg))))return;
       if(msg.type==='network_probe'&&welcomed&&Number.isSafeInteger(msg.token)){send(socket,{type:'network_probe_ack',token:msg.token});return;}
       if(msg.type==='vehicle_access'&&welcomed){status.staffVehicles=msg.staff===true;status.staffVehiclesAt=performance.now();return;}
       if (msg.type === 'welcome' && msg.protocol === PROTOCOL && typeof msg.id === 'string') {
         admissionRetries=0;
-        traffic.capabilities(msg.capabilities);phoneComms.disconnect();dispatchTransport.disconnect();dispatchTransport.capabilities(msg.capabilities);welcomed = true; delay = 1000;
+        traffic.capabilities(msg.capabilities);phoneComms.disconnect();dispatchTransport.disconnect();dispatchTransport.capabilities(msg.capabilities);jobReports.capabilities(msg.capabilities);welcomed = true; delay = 1000;
         const moduleList=msg.modules;
         phoneEnabled=moduleList?.schema===1 ? moduleList.phone===true : msg.capabilities?.phone!==0&&msg.capabilities?.phone!==false;
         classicChatEnabled=moduleList?.schema===1&&moduleList.classicChat===true;
@@ -425,7 +428,7 @@ export async function createClient(config) {
       closing.once('close',()=>{clearTimeout(deadline);resolve();});
       closing.end();
     }):null;
-    traffic.disconnect();nativeDispatch.close();await dispatchService.close();
+    traffic.disconnect();nativeDispatch.close();await dispatchService.close();await jobReports.close();
     for (const stream of streams) stream.end();
     if (monitor) await new Promise(resolve => monitor.close(resolve));
     await new Promise(resolve => udp.close(resolve));

@@ -3,7 +3,8 @@ import {randomUUID,createHash} from 'node:crypto';
 import {send} from '../shared/protocol.mjs';
 import {dispatchSpec,dispatchId,dispatchJob} from '../shared/dispatch.mjs';
 
-export function createDispatcher({database=':memory:',sessions,now=Date.now}){
+export const playerKey=s=>s.steamId?'steam:'+s.steamId:s.identityHash?'dev:'+s.identityHash:null;
+export function createDispatcher({database=':memory:',sessions,now=Date.now,onFinish=()=>{}}){
  const db=new DatabaseSync(database);db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000;
  CREATE TABLE IF NOT EXISTS dispatch_missions(id TEXT PRIMARY KEY,owner TEXT NOT NULL,spec TEXT NOT NULL,visibility TEXT NOT NULL,state TEXT NOT NULL,revision INTEGER NOT NULL,created INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS dispatch_members(mission TEXT NOT NULL,identity TEXT NOT NULL,name TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,progress TEXT,PRIMARY KEY(mission,identity));
@@ -15,7 +16,7 @@ export function createDispatcher({database=':memory:',sessions,now=Date.now}){
  // idempotent, and retaining every full participant list would grow the DB fast.
  if(!db.prepare('PRAGMA table_info(dispatch_requests)').all().some(c=>c.name==='expires'))db.exec('ALTER TABLE dispatch_requests ADD COLUMN expires INTEGER');
  db.exec('CREATE INDEX IF NOT EXISTS dispatch_request_expiry ON dispatch_requests(expires)');
- const q=s=>db.prepare(s),identity=s=>s.steamId?'steam:'+s.steamId:s.identityHash?'dev:'+s.identityHash:null;
+ const q=s=>db.prepare(s),identity=playerKey;
  const member=(id,who)=>q('SELECT * FROM dispatch_members WHERE mission=? AND identity=?').get(id,who);
  const event=(id,who,kind,payload)=>{if(q('SELECT COUNT(*) n FROM dispatch_outbox').get().n>=100000)throw Error('Mission event storage is full. Contact the server administrator.');return q('INSERT INTO dispatch_outbox VALUES(?,?,?,?,?,?)').run(randomUUID(),id,who,kind,JSON.stringify(payload),now());};
  const online=who=>[...sessions.values()].find(s=>identity(s)===who);
@@ -35,7 +36,7 @@ export function createDispatcher({database=':memory:',sessions,now=Date.now}){
   q('DELETE FROM dispatch_requests WHERE expires<? OR (expires IS NULL AND at<?)').run(at,at-7*86400000);
   const digest=createHash('sha256').update(JSON.stringify({action,data})).digest('hex'),old=q('SELECT hash,response FROM dispatch_requests WHERE identity=? AND id=?').get(who,data.requestId);
   if(old){if(old.hash!==digest)throw Error('Request ID was reused for another operation.');return JSON.parse(old.response);}
-  let result,notice;db.exec('BEGIN IMMEDIATE');try{
+  let result,notice,finished;db.exec('BEGIN IMMEDIATE');try{
    if(action==='create'){
     const spec=dispatchSpec(data.spec);if(q("SELECT COUNT(*) n FROM dispatch_missions WHERE owner=? AND state='open'").get(who).n>=20||q('SELECT COUNT(*) n FROM dispatch_missions').get().n>=50000)throw Error('Mission storage limit reached.');
     const id=randomUUID();q('INSERT INTO dispatch_missions VALUES(?,?,?,?,?,?,?)').run(id,who,JSON.stringify(spec),spec.visibility,'open',1,at);q('INSERT INTO dispatch_members VALUES(?,?,?,?,?,NULL)').run(id,who,s.name,'accepted',at);event(id,who,'mission.created',{spec});result=view(q('SELECT * FROM dispatch_missions WHERE id=?').get(id),who);
@@ -59,7 +60,7 @@ export function createDispatcher({database=':memory:',sessions,now=Date.now}){
      if(!m||!['prepared','driving'].includes(m.state))throw Error('No prepared delivery.');const p=dispatchJob(data.job);
      if(!p.active&&!p.event||p.cargo!==spec.cargo.slice(6)||p.source!==spec.source||p.destination!==spec.destination)throw Error('The ETS2 job does not match this mission.');
      const state=p.event==='job.delivered'?'delivered':p.event==='job.cancelled'?'cancelled':'driving';const progress={state,cargoDamage:Number.isFinite(p.cargoDamage)?Math.max(0,Math.min(1,p.cargoDamage)):null,at};
-     q('UPDATE dispatch_members SET state=?,updated=?,progress=? WHERE mission=? AND identity=?').run(state,at,JSON.stringify(progress),row.id,who);if(state!=='driving'||m.state!=='driving')event(row.id,who,'delivery.'+state,{job:p,source:'client-sdk',verifiedByServer:false});
+     q('UPDATE dispatch_members SET state=?,updated=?,progress=? WHERE mission=? AND identity=?').run(state,at,JSON.stringify(progress),row.id,who);if(state!=='driving'||m.state!=='driving')event(row.id,who,'delivery.'+state,{job:p,source:'client-sdk',verifiedByServer:false});if(p.event)finished=p;
     }else throw Error('Unknown mission action.');
     q('UPDATE dispatch_missions SET revision=revision+1 WHERE id=?').run(row.id);result=view(q('SELECT * FROM dispatch_missions WHERE id=?').get(row.id),who);
    }
@@ -67,7 +68,9 @@ export function createDispatcher({database=':memory:',sessions,now=Date.now}){
    const progress=action==='telemetry'&&!data.job?.event;
    q('INSERT INTO dispatch_requests(identity,id,hash,response,at,expires) VALUES(?,?,?,?,?,?)').run(who,data.requestId,digest,JSON.stringify(result),at,at+(progress?60000:7*86400000));db.exec('COMMIT');
   }catch(e){db.exec('ROLLBACK');throw e;}
-  if(notice)emit(...notice);return result;
+  if(notice)emit(...notice);if(finished)onFinish(s,finished,result.id);return result;
  }
- return {request,diagnostics(s){const who=identity(s);return who?{available:true,siteSync:false,scope:'game-server',memberships:q('SELECT COUNT(*) n FROM dispatch_members WHERE identity=?').get(who).n}:null;},handle(s,msg){if(msg.type!=='dispatch_request')return false;if(!s.supportsMissions||!dispatchId(msg.id))return true;try{const result=request(s,msg.action,msg.data);send(s.socket,{type:'dispatch_reply',id:msg.id,ok:true,result});}catch(e){send(s.socket,{type:'dispatch_reply',id:msg.id,ok:false,error:String(e.message).slice(0,250)});}return true;},close(){db.close();}};
+ // The open mission this player is driving with exactly this job, if any.
+ function missionFor(s,job){return q("SELECT d.id,d.spec FROM dispatch_members m JOIN dispatch_missions d ON d.id=m.mission WHERE m.identity=? AND m.state IN ('prepared','driving') AND d.state='open' ORDER BY m.updated DESC").all(identity(s)).find(row=>{const spec=JSON.parse(row.spec);return job.cargo===spec.cargo.slice(6)&&job.source===spec.source&&job.destination===spec.destination;})?.id??null;}
+ return {request,missionFor,diagnostics(s){const who=identity(s);return who?{available:true,siteSync:false,scope:'game-server',memberships:q('SELECT COUNT(*) n FROM dispatch_members WHERE identity=?').get(who).n}:null;},handle(s,msg){if(msg.type!=='dispatch_request')return false;if(!s.supportsMissions||!dispatchId(msg.id))return true;try{const result=request(s,msg.action,msg.data);send(s.socket,{type:'dispatch_reply',id:msg.id,ok:true,result});}catch(e){send(s.socket,{type:'dispatch_reply',id:msg.id,ok:false,error:String(e.message).slice(0,250)});}return true;},close(){db.close();}};
 }
