@@ -18,7 +18,7 @@ export const SETTINGS=[
  number('INTEREST_INTERVAL_MS','Interest refresh (ms)','Synchronization',50,1000,200),number('INTEREST_CANDIDATE_BUDGET','Candidate budget','Synchronization',64,4096,512),
  number('MAX_CONFIG_MB','Vehicle configuration cache (MB)','Synchronization',1,2048,512),
  flag('SECTOR_SCHEDULING','Adaptive sectors','Synchronization',true),number('SECTOR_WORK_BUDGET_MS','Sector work budget (ms)','Synchronization',.25,25,4,.25),
- flag('PLAYER_COLLISIONS','Player collisions','World',true),flag('NO_COLLISION_ZONES_ENABLED','Non-collision zones','World',true),number('TIME_SCALE','Game minutes per real minute','World',1,60,19),
+ flag('PLAYER_COLLISIONS','Player collisions','World',true),flag('NO_COLLISION_ZONES_ENABLED','Non-collision zones','World',true),number('TIME_SCALE','Game minutes per real minute','World',1,60,19),flag('JOB_REPORTS','Keep finished jobs','World',false),
  number('LOCAL_CHAT_RADIUS','Nearby chat radius (m)','Chat',50,2000,500),number('GLOBAL_CHAT_RATE','Global chat rate','Chat',1,20,6),
  flag('TRAFFIC_ENABLED','Native traffic','Traffic',false),number('TRAFFIC_MAX_VEHICLES','Vehicles per source','Traffic',1,0x3fffffff,32),
  number('TRAFFIC_GLOBAL_MAX_VEHICLES','Global vehicle budget','Traffic',1,0x3fffffff,128),number('TRAFFIC_VIEW_RADIUS','View radius (m)','Traffic',100,1500,750),number('TRAFFIC_HZ','Traffic updates (Hz)','Traffic',2,10,10),

@@ -256,6 +256,10 @@ endpoint reports stopped instances with HTTP 200.
   the participating instances.
 - Add scripts under `scripts/<name>/` and manage them in **Scripts**. The
   built-in chat, phone, mission example and hello module are included.
+- Turn on **Keep finished jobs** in **Settings → World & collisions** (or set
+  `JOB_REPORTS=true`) to save every job players finish, with the kilometres
+  driven, and read them on the **Jobs** page. It is off by default. See
+  [finished jobs](docs/job-reports.md).
 - Use the Manager for the console, player list, live map, settings, backups,
   schedules, logs and moderation. The operator CLI is also available via
   `npm run console -- help`.
