@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {requestId,smsMuted,SMS_MUTED} from './protocol.mjs';
 
 export function phoneHubConfig(url,key,serverId){
  const u=new URL(url);
@@ -48,7 +49,10 @@ export function createPhoneHubClient({url,key,serverId,log=()=>{},send,WebSocket
  return {
   join(s){if(!s.supportsPhone)return;if(!(/^[a-f0-9]{64}$/.test(s.identityHash??''))){send(s.socket,{type:'phone_state',state:{available:false}});return;}sessions.set(s.id,s);if(!attach(s))send(s.socket,{type:'phone_state',state:{available:false}});},
   leave(s){sessions.delete(s.id);write({type:'detach',id:s.id});s.phone=null;},
-  handle(s,m){if(m.type!=='phone_request')return false;if(!sessions.has(s.id)||!write({type:'request',id:s.id,request:m}))send(s.socket,{type:'phone_reply',id:m.id,ok:false,error:'Phone hub unavailable.'});return true;},
+  handle(s,m){if(m.type!=='phone_request')return false;
+   // The shared hub does not know this server's mutes, so they apply before relaying.
+   if(m.action==='sms'&&requestId(m.id)&&smsMuted(s,Date.now())){send(s.socket,{type:'phone_reply',id:m.id,ok:false,error:SMS_MUTED});return true;}
+   if(!sessions.has(s.id)||!write({type:'request',id:s.id,request:m}))send(s.socket,{type:'phone_reply',id:m.id,ok:false,error:'Phone hub unavailable.'});return true;},
   fakeCall(target=''){
    if(!ready||pending.size>=16)return Promise.resolve({ok:false,error:'Phone hub unavailable.'});
    return new Promise(resolve=>{const id=randomUUID(),timer=setTimeout(()=>{pending.delete(id);resolve({ok:false,error:'Phone hub did not respond.'});},4500);timer.unref?.();pending.set(id,{resolve,timer});write({type:'fake-call',id,target});});
