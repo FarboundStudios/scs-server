@@ -1,6 +1,6 @@
 // Shared English connection and moderation messages for the launcher and client.
 /** Refus qui arrêtent les tentatives automatiques (une action du joueur ou de l'équipe est nécessaire). */
-export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','vehicle_not_allowed','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game']);
+export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','vehicle_not_allowed','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game','identity_invalid']);
 
 const utc = value => {
   const date = new Date(value);
@@ -33,6 +33,7 @@ export function describeRefusal({ code, until, reason } = {}) {
     case 'vehicle_not_allowed': return `Your truck or trailer uses a mod this server does not provide.${why} Select a profile without modded vehicles, or ask the server owner to add the mod, then reconnect.`;
     case 'server_busy': return 'Server busy. Retrying automatically…';
     case 'identity_in_use': return 'This profile is already connected. Close the other launcher.';
+    case 'identity_invalid': return 'The server could not confirm your player identity. Update the launcher and try again.';
     case 'access_denied': return 'Access denied by the server.';
     case 'map_module_mismatch': return 'This server requires a different ETS2 map module. Start HeavyMP with the correct career and an up-to-date launcher.';
     case 'optional_mods_disabled': return 'This server has disabled optional mods. Close ETS2 and play again without them.';

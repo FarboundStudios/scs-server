@@ -141,12 +141,28 @@ Use the following format, with your SteamID64 and display name. You can add an
 Players connect directly to this instance through a compatible client. Chat,
 VTC, missions and phone numbers use local storage.
 
-A compatible client persists a private token. To get its public fingerprint
-with the included client, configure `client/config.json` from
+A compatible client keeps a private key and signs every connection with it. The
+signature is only valid for that connection and that server address, and the key
+never leaves the player's computer. To get its public fingerprint with the
+included client, configure `client/config.json` from
 `client/config.example.json`, then run `npm run client:fingerprint`. Use that
 fingerprint in `STAFF_IDENTITIES` or in `missionCreators` for Mission Creator.
 Keep the private identity file. Persistent game moderation applies to a
-client identity. Players who create a different identity have a new one.
+client identity, whatever name the player uses. Players who create a different
+identity have a new one.
+
+Clients up to 1.1.4 send a private token instead, and any server they join could
+use it in their name. When one of those players returns with an updated client,
+the server links the old fingerprint to the new key: staff access, bans,
+missions and VTCs stay, and the token alone is refused from then on. To finish
+the change:
+
+1. Ask your staff to update first, and put their new fingerprints in
+   `STAFF_IDENTITIES`. A new fingerprint never works with a token.
+2. Set `PUBLIC_HOST` or `MANAGER_PUBLIC_URL` to the address players use. Staff
+   who join through another public address get no staff powers.
+3. Once your players have updated, set `REQUIRE_SIGNED_IDENTITIES=true`. Tokens
+   are refused, and no more old fingerprints are linked.
 
 ## Launcher discovery
 
