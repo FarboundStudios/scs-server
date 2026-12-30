@@ -2,6 +2,8 @@ import { createRelay, SERVER_VERSION } from './server.mjs';
 import { prepareServer } from './bootstrap.mjs';
 import { createServerConsole } from './console.mjs';
 import { createConsoleControl } from './console-control.mjs';
+import {createOperatorApi,operatorSettings} from './operator-api.mjs';
+import {gameKeepsRules,managerKeepsRules} from './operator-rules.mjs';
 import { createServerLogger,cleanLog } from './logger.mjs';
 import {loadManagerRules} from './manager/moderation.mjs';
 import {join,resolve} from 'node:path';
@@ -12,6 +14,8 @@ let log, modules;
 try {
   log=createServerLogger({env:process.env});const started=performance.now();
   log.begin(SERVER_VERSION);
+  // Community scripts run in this process or below it: they have no use for the token.
+  const operatorListener=operatorSettings(process.env);delete process.env.OPERATOR_API_TOKEN;
   try{await access(join(resolve(process.env.DATA_DIR??'./data'),'manager/backups/restore-pending.json'));throw Error('A data restore needs Manager recovery before starting the game.');}catch(e){if(e.code!=='ENOENT')throw e;}
   const scriptConfig=await readInstanceModules(resolve(process.env.DATA_DIR ?? './data'),process.env);
   modules = createModulesRuntime(scriptConfig, log.warn);
@@ -22,13 +26,16 @@ try {
   const managed=process.env.HEAVYMP_MANAGER_WORKER==='1'&&typeof process.send==='function';
   let chatInFlight=0,chatDropped=0,chatReportAt=0;
   const onChat=managed?message=>{if(!process.connected)return;if(chatInFlight>=64){chatDropped++;return;}chatInFlight++;process.send({type:'manager-chat',message},()=>{chatInFlight--;});if(chatDropped&&Date.now()-chatReportAt>10000){log.warn('Console chat: '+chatDropped+' messages skipped during overload.');chatDropped=0;chatReportAt=Date.now();}}:null;
-  const managerRules=managed?await loadManagerRules(join(resolve(process.env.DATA_DIR??'./data'),'manager/moderation.json')):[];
+  const rulesFile=join(resolve(process.env.DATA_DIR??'./data'),'manager/moderation.json');
+  const managerRules=await loadManagerRules(rulesFile).catch(error=>{if(managed)throw error;log.warn('Saved bans and mutes are not in force: manager/moderation.json could not be read.');return [];});
   if(scriptConfig.modules.some(script=>script.enabled&&!script.service))log.stage('SCRIPTS','Starting community scripts…');
   await modules.start();
   const relay = await createRelay({...options,modules,moduleEnvironment:process.env,managerRules,log,onChat,...(managed?{host:'127.0.0.1',port:0}:{})});
   const operator = createServerConsole(relay);
   let control;
-  try{control=await createConsoleControl(relay);}
+  const rules=managed?managerKeepsRules():await gameKeepsRules({file:rulesFile,relay}).catch(()=>null);
+  const api=createOperatorApi(relay,{rules,log,server:{id:options.serverId,name:options.servers.find(s=>s.id===options.serverId)?.name,startedAt:Date.now(),managed}});
+  try{control=await createConsoleControl(relay,{...operatorListener,api});}
   catch(error){log.error('Panel commands unavailable: '+error.message);}
   log.ready(options,relay,{
     control:!!control,elapsedMs:performance.now()-started,

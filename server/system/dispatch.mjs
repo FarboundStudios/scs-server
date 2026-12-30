@@ -86,5 +86,32 @@ export function createDispatcher({database=':memory:',sessions,now=Date.now,maxM
  }
  // The open mission this player is driving with exactly this job, if any.
  function missionFor(s,job){return q("SELECT d.id,d.spec FROM dispatch_members m JOIN dispatch_missions d ON d.id=m.mission WHERE m.identity=? AND m.state IN ('prepared','driving') AND d.state='open' ORDER BY m.updated DESC").all(identity(s)).find(row=>{const spec=JSON.parse(row.spec);return job.cargo===spec.cargo.slice(6)&&job.source===spec.source&&job.destination===spec.destination;})?.id??null;}
- return {request,missionFor,diagnostics(s){const who=identity(s);return who?{available:true,siteSync:false,scope:'game-server',memberships:q('SELECT COUNT(*) n FROM dispatch_members WHERE identity=?').get(who).n}:null;},handle(s,msg){if(msg.type!=='dispatch_request')return false;if(!s.supportsMissions||!dispatchId(msg.id))return true;try{const result=request(s,msg.action,msg.data);send(s.socket,{type:'dispatch_reply',id:msg.id,ok:true,result});}catch(e){send(s.socket,{type:'dispatch_reply',id:msg.id,ok:false,error:String(e.message).slice(0,250)});}return true;},close(){db.close();}};
+ // Finished deliveries, oldest first, for a reader that keeps its place with
+ // `next`. That cursor names a row and its event, which tells when the database
+ // was replaced. The game waits meanwhile, so one call looks at few rows.
+ function deliveries({after='',limit=100}={}){
+  const refuse=code=>{throw Object.assign(Error(code),{refusal:code});};let from=0;
+  if(after){
+   const cursor=/^(\d{1,15})-([a-f0-9]{8})$/.exec(after);if(!cursor)refuse('invalid_cursor');
+   from=Number(cursor[1]);const event=q('SELECT id FROM dispatch_outbox WHERE rowid=?').get(from);
+   if(event?!event.id.startsWith(cursor[2]):!(q('SELECT MAX(rowid) last FROM dispatch_outbox').get().last>from))refuse('cursor_lost');
+  }
+  const scan=1000,events=q('SELECT rowid AS row,id,kind FROM dispatch_outbox WHERE rowid>? ORDER BY rowid LIMIT ?').all(from,scan),found=[];
+  let next=after||null,more=events.length===scan;
+  for(const event of events){
+   if(found.length===limit){more=true;break;}
+   next=event.row+'-'+event.id.slice(0,8);
+   if(['delivery.delivered','delivery.cancelled'].includes(event.kind))found.push(delivery(event.row));
+  }
+  return {deliveries:found,next,more};
+ }
+ function delivery(row){
+  const e=q('SELECT o.*,d.spec,m.name FROM dispatch_outbox o LEFT JOIN dispatch_missions d ON d.id=o.mission LEFT JOIN dispatch_members m ON m.mission=o.mission AND m.identity=o.identity WHERE o.rowid=?').get(row);
+  const spec=e.spec?JSON.parse(e.spec):null,job=JSON.parse(e.payload).job??{},field=key=>job[key]??null;
+  return {id:e.id,kind:'mission',state:e.kind.slice('delivery.'.length),at:e.at,
+   driver:{fingerprint:e.identity.startsWith('dev:')?e.identity.slice(4):null,name:e.name??null},mission:{id:e.mission,title:spec?.title??null},
+   cargo:field('cargo'),source:field('source'),destination:field('destination'),distanceKm:field('distanceKm')??spec?.distanceKm??null,
+   drivenKm:field('drivenKm'),massKg:field('massKg'),cargoDamage:field('cargoDamage'),revenue:field('revenue'),xp:field('xp'),truck:field('vehicle'),verified:false};
+ }
+ return {request,missionFor,deliveries,diagnostics(s){const who=identity(s);return who?{available:true,siteSync:false,scope:'game-server',memberships:q('SELECT COUNT(*) n FROM dispatch_members WHERE identity=?').get(who).n}:null;},handle(s,msg){if(msg.type!=='dispatch_request')return false;if(!s.supportsMissions||!dispatchId(msg.id))return true;try{const result=request(s,msg.action,msg.data);send(s.socket,{type:'dispatch_reply',id:msg.id,ok:true,result});}catch(e){send(s.socket,{type:'dispatch_reply',id:msg.id,ok:false,error:String(e.message).slice(0,250)});}return true;},close(){db.close();}};
 }
