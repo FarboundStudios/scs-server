@@ -39,14 +39,17 @@ async function load(directory,name,account){
  */
 export async function playerIdentity(directory,name='default',account=''){
  const {file,value}=directory?await load(directory,name,String(account??'')):{value:{...createIdentityKey(),token:randomBytes(32).toString('hex'),tokenUsed:false}};
- const previous=tokenFingerprint(value.token);
+ const previous=tokenFingerprint(value.token),known=address=>value.tokenUsed||value.tokenSentTo?.includes(address)===true;
  return {
   fingerprint:keyFingerprint(value.key),previous,
-  /** For servers that ask for a signature. It mentions the old fingerprint only if some server knows it. */
-  prove:(nonce,address)=>signIdentity(value,{nonce,address,previous:value.tokenUsed?previous:null}),
+  /**
+   * For servers that ask for a signature. It mentions the old fingerprint only if this server may know it: the player
+   * is from before keys, or joined there with the token. Any other server would take them for somebody else.
+   */
+  prove:(nonce,address)=>signIdentity(value,{nonce,address,previous:known(address)?previous:null}),
   /** For older servers, and once for each updated server that has to link the old fingerprint. */
-  token(){
-   if(!value.tokenUsed){value.tokenUsed=true;if(file)void writeFile(file,JSON.stringify(value)+'\n',{mode:0o600}).catch(error=>console.error('Player identity: '+error.message));}
+  token(address){
+   if(!known(address)){value.tokenSentTo=[...value.tokenSentTo??[],address].slice(-1000);if(file)void writeFile(file,JSON.stringify(value)+'\n',{mode:0o600}).catch(error=>console.error('Player identity: '+error.message));}
    return value.token;
   },
  };

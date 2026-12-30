@@ -226,7 +226,7 @@ export async function createClient(config) {
       lastServer = performance.now();
       if(identityNonce)identityProof=identity.prove(identityNonce,joined.url);
       send(socket, { type: 'join', protocol: PROTOCOL, game: config.game ?? 'ets2', gameVersion: GAME_VERSION, name: config.name,
-        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), ...(identityProof?{identityProof}:{identity:identity.token()}),...(signIn?{steam:steamAnswer?{answer:steamAnswer}:{pass:savedPass.get()}}:{}),...(config.password?{password:config.password}:{}), capabilities:{...(signIn?{steam:1}:{}),serverPassword:1,traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
+        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), ...(identityProof?{identityProof}:{identity:identity.token(joined.url)}),...(signIn?{steam:steamAnswer?{answer:steamAnswer}:{pass:savedPass.get()}}:{}),...(config.password?{password:config.password}:{}), capabilities:{...(signIn?{steam:1}:{}),serverPassword:1,traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
     };
     if (config.plaintext) socket = net.connect({ host: config.host, port: serverPort }, onConnect);
     else {
@@ -255,7 +255,7 @@ export async function createClient(config) {
       lastServer = performance.now();
       if(worldReady()&&traffic.handle(msg))return;
       if(welcomed&&(dispatchTransport.receive(msg)||(phoneEnabled&&phoneComms.receive(msg))))return;
-      if(msg.type==='identity_request'&&!welcomed&&identityProof?.previous){identityProof=null;send(socket,{type:'identity_link',token:identity.token()});return;}
+      if(msg.type==='identity_request'&&!welcomed&&identityProof?.previous){identityProof=null;send(socket,{type:'identity_link',token:identity.token(joined.url)});return;}
       if(msg.type==='network_probe'&&welcomed&&Number.isSafeInteger(msg.token)){send(socket,{type:'network_probe_ack',token:msg.token});return;}
       if(msg.type==='vehicle_access'&&welcomed){status.staffVehicles=msg.staff===true;status.staffVehiclesAt=performance.now();return;}
       if(msg.type==='steam_pass'&&signIn&&!welcomed){steamAnswer=null;void savedPass.save(msg.pass);return;}

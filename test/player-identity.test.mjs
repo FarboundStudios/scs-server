@@ -135,6 +135,16 @@ test('an updated client still joins an older server with its token',async t=>{
  await player(t,port,{identityDirectory:root});await until(()=>heard.length,'the join');assert.equal(heard[0].identity,token);assert.equal(heard[0].identityProof,undefined);
 });
 
+test('visiting an older server does not make a new player somebody else on the others',async t=>{
+ const root=await folder(t),here='https://a.example',older='https://b.example',servers=createPlayerIdentities(),olderServer=createPlayerIdentities();t.after(()=>{servers.close();olderServer.close();});
+ const visit=(server,who,address)=>{const nonce=random(),msg={identityProof:who.prove(nonce,address)},answer=server.resolve(msg,nonce);return answer.ask?server.resolve({...msg,identity:who.token(address)},nonce):answer;};
+ const before=visit(servers,await playerIdentity(root,'Ann'),here).identity,token=(await playerIdentity(root,'Ann')).token(older);
+ for(let i=0;i<100;i++){const saved=await readFile(join(root,'identities',sha('account:'),'player-identity.json'),'utf8').then(JSON.parse).catch(()=>null);if(saved?.tokenSentTo)break;await pause(20);}
+ assert.equal(visit(servers,await playerIdentity(root,'Ann'),here).identity,before);
+ // Once the older server updates, it still knows the player.
+ assert.equal(visit(olderServer,await playerIdentity(root,'Ann'),older).identity,identityHash(token));
+});
+
 test('one identity for each account, whatever the name',async t=>{
  const root=await folder(t),tokens={anna:random(),bob:random()};await olderFile(root,'Anna',tokens.anna);await pause(30);await olderFile(root,'Bob',tokens.bob);
  const anna=await playerIdentity(root,'Anna');assert.equal(anna.previous,identityHash(tokens.anna));
