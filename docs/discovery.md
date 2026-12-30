@@ -20,6 +20,7 @@ Example response while the game is stopped:
   "gameVersion": "1.62.3.3s",
   "protocol": 1,
   "allowOptionalMods": false,
+  "passwordRequired": false,
   "playerCount": 0,
   "maxPlayers": 2000,
   "map": null,
@@ -46,9 +47,39 @@ Example response while the game is stopped:
   verify before connecting.
 - `connection.auth` is `guest`. The client connects directly with its display
   name and a persistent local identity. Discovery does not transmit credentials.
+- `passwordRequired` tells the launcher to ask for the server password before
+  joining. It is only a yes or no: the password itself is never published. Treat
+  a missing value as `false`. `/health` and `/servers` report the same value.
 - All connection paths resolve against the origin the user selected.
   Identify favourites by origin since different communities can use the
   same instance ID. This API doesn't register instances in a central list.
+
+## Joining a server with a password
+
+Add the password to the client's `join` message, together with the capability
+that tells the server your client understands the answers below:
+
+```json
+{"type": "join", "password": "what the player typed", "capabilities": {"serverPassword": 1}}
+```
+
+The other fields stay as they are. With the included client, pass `password` in
+the configuration of `createClient`. The server can answer with these `error`
+codes:
+
+| Code | Meaning | What to do |
+| --- | --- | --- |
+| `password_required` | The server has a password and none was sent | Stop and ask the player |
+| `password_wrong` | It is not the right password | Stop and ask again |
+| `password_attempts` | The server received too many wrong passwords | Try again a little later |
+| `not_listed` | Only players added by the owner can join. `reason` has the player's own fingerprint, to send to the owner | Stop |
+
+Players the owner has listed, and staff, join without the password even when
+`passwordRequired` is `true`, so let the player leave it empty. A client that
+doesn't send the capability gets `update_required` or `access_denied` instead,
+which existing clients already treat as final.
+
+Keep a saved password per origin and never send it to another one.
 
 ## Example launcher integration
 

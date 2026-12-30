@@ -38,6 +38,7 @@ export async function createClient(config) {
   if (!cleanName(config.name) || typeof config.host !== 'string' || !config.host.length) throw new Error('Invalid name or host');
   if (config.plaintext && !isLoopback(config.host)) throw new Error('Le mode local sans TLS ne peut pas joindre un VPS');
   if (config.localWebsocket && !(isLoopback(config.host) || config.host === 'localhost')) throw new Error('Plain WebSocket is limited to localhost.');
+  if (config.password != null && typeof config.password !== 'string') throw new Error('Invalid server password');
   const serverPort = port(config.port, config.plaintext ? 4443 : 443);
   const telemetryPort = port(config.telemetryPort, 34061, true);
   const identity=await playerIdentity(config.identityDirectory,config.name);
@@ -208,7 +209,7 @@ export async function createClient(config) {
       if (stopped || connection !== socket || connection.destroyed) return;
       lastServer = performance.now();
       send(socket, { type: 'join', protocol: PROTOCOL, game: config.game ?? 'ets2', gameVersion: GAME_VERSION, name: config.name,
-        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity, capabilities:{traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
+        room: canonicalRoom(config.room),...(config.optionalModsActive===true?{optionalModsActive:true,...(config.optionalOrderRevision?{optionalOrderRevision:config.optionalOrderRevision}:{})}:{}),mapRevision:config.mapRevision??null,...(standaloneMap?{mapModule:config.mapModule}:{}), identity,...(config.password?{password:config.password}:{}), capabilities:{serverPassword:1,traffic:6,noCollisionZones:1,missions:1,phone:1,phoneTestCall:1,chat:1,chatChannels:1,deltaSnapshots:1,networkMetrics:1,configurationChunks:1,vehicleConfiguration:1,trailerConfiguration:1,trailerCargoConfiguration:1,trailerChainConfiguration:1,worldSynchronization:1,hornSynchronization:1} });
     };
     if (config.plaintext) socket = net.connect({ host: config.host, port: serverPort }, onConnect);
     else {

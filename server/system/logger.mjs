@@ -41,7 +41,7 @@ export function cleanLog(value){
  return String(value?.message??value)
   .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g,'')
   .replace(/Bearer\s+\S+/gi,'Bearer [redacted]')
-  .replace(/((?:"?(?:PHONE_HUB_KEY|sessionId|identityToken|roomKey|token)"?)\s*[=:]\s*"?)[^\s,;"}]+/gi,'$1[redacted]')
+  .replace(/((?:"?(?:PHONE_HUB_KEY|SERVER_PASSWORD|password|sessionId|identityToken|roomKey|token)"?)\s*[=:]\s*"?)[^\s,;"}]+/gi,'$1[redacted]')
   .replace(/\b[a-f0-9]{64}\b/gi,'[hash redacted]')
   .replace(/[\u0000-\u001f\u007f-\u009f]/g,' ').slice(0,600);
 }
@@ -80,7 +80,7 @@ export function createServerLogger({env={},write=console.log,writeError=console.
  log.stage=(label,text)=>emit('info','│  '+label.padEnd(10)+text);
  log.ready=(options,relay,{control=true,elapsedMs=0,scripts=[],scriptStatus=[],scriptsTruncated=false}={})=>{
   const stage=log.stage;
-  const access=options.staffOnly?'Staff only':'Standard access';
+  const access=options.staffOnly?'Staff only':options.admission?.passwordRequired?'Password required':options.admission?.listOnly?'Listed players only':'Standard access';
   const zones=options.noCollisionZonesEnabled?countLabel(options.zoneCatalogue?.zones.length??0,'non-collision zone','non-collision zones'):'Zones disabled';
   const sectors=options.sectorScheduling===false?'Sectors disabled':'Sectors '+(options.cellSize??250)+' m';
   const missions='Local missions';
