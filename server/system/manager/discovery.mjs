@@ -28,6 +28,7 @@ export function describeInstance(supervisor,configured,env){
   allowOptionalMods:online&&optionalModsEnabled(applied),
   collisions:online?(health?.capabilities?.collisions??collisionSetting(applied.PLAYER_COLLISIONS)):null,
   traffic:online?(health?.traffic?.enabled??['true','1'].includes(String(applied.TRAFFIC_ENABLED??'').trim().toLowerCase())):null,
+  passwordRequired:health?.passwordRequired??(!!applied.SERVER_PASSWORD?.trim()&&!['true','1'].includes(String(applied.STAFF_ONLY??'').trim().toLowerCase())),
   playerCount:health?.players??0,
   maxPlayers:health?.maxPlayers??(Number.isInteger(capacity)&&capacity>=2&&capacity<=5000?capacity:null),
   map:health?{module:health.map?.module??defaultModuleOf(gameIdFromEnv(applied)),revision:health.map?.revision??null}:null,

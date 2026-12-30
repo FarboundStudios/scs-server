@@ -75,6 +75,7 @@ export async function discoverCommunityServer(address,{fetch:fetcher=fetch}={}){
   allowOptionalMods:server.allowOptionalMods===true,
   collisions:typeof server.collisions==='boolean'?server.collisions:null,
   traffic:typeof server.traffic==='boolean'?server.traffic:null,
+  passwordRequired:server.passwordRequired===true,
   endpoints:Object.fromEntries(Object.entries(paths).map(([key,path])=>[key,new URL(path,origin).href])),
  };
 }

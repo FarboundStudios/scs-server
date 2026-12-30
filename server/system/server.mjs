@@ -2,7 +2,7 @@ import {SectorScheduler} from './sectors.mjs';
 import {createTrafficService} from './traffic-service.mjs';
 import {createCollisionZones} from './no-collision-zones.mjs';
 import {createDispatcher} from './dispatch.mjs';
-import {staffOnlySetting} from './access.mjs';
+import {staffOnlySetting,createAdmission} from './access.mjs';
 import {NetworkMetrics} from './network-metrics.mjs';
 import {serveMapContent} from './content.mjs';
 import net from 'node:net';
@@ -56,6 +56,7 @@ export async function createRelay(options={}){
  const staffOnly=staffOnlySetting(options.staffOnly);
  const devTools=devToolsSetting(options.devTools);
  if(staffOnly&&!localStaff.size)throw Error('Staff-only mode requires a local staff list.');
+ const admission=options.admission??createAdmission(),passwordRequired=admission.passwordRequired&&!staffOnly;
  const localPermissions={can:s=>s.staff===true,priority:s=>s.staff===true?1:0};
  function kickSession(s,code,details={}){send(s.socket,{type:'error',code,...details});s.socket.end();setTimeout(()=>s.socket.destroy(),1500).unref?.();}
  const worldTimeline=createWorldTimeline(options.world),vtc=createVtc({sessions,initial:options.vtcs,persist:options.persistVtcs,log,now:options.now});
@@ -113,6 +114,11 @@ export async function createRelay(options={}){
     const staff=localStaff.has(identity),ban=localRule(identity,'ban');
     if(staffOnly&&!staff)return fail('staff_only');
     if(ban)return fail('banned',{scope:'game',reason:ban.reason,until:new Date(ban.until).toISOString()});
+    const refusal=staff?null:admission.refuse(msg,identity);
+    if(refusal){
+     if(refusal.code==='password_attempts')log('Server password: too many wrong attempts. New ones are slowed down.');
+     return fail(refusal.code,refusal);
+    }
     if(names.has(name.toLowerCase()))return fail('name_taken');if(identity&&identities.has(identity))return fail('identity_in_use');
     if(collisionZones.enabled&&msg.capabilities?.noCollisionZones!==1)return fail('update_required');
     if(options.trafficEnabled===true&&msg.capabilities?.traffic!==6)return fail('update_required');
@@ -170,13 +176,13 @@ export async function createRelay(options={}){
   },65536);
   socket.on('data',chunk=>{ingress+=chunk.length;if(ingress>524288)socket.destroy();});
  };
- const healthSnapshot=()=>({service:'HeavyMP',game,map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});
+ const healthSnapshot=()=>({service:'HeavyMP',game,map:content?{id:content.manifest.id,version:content.manifest.version,revision:content.revision,module:content.manifest.module}:null,version:SERVER_VERSION,minLauncherVersion:null,authentication:false,staffOnly,passwordRequired,missions:{mode:'local',registrySource:'file',reason:null},protocol:PROTOCOL,transport:'websocket',gameVersion:GAME_VERSION,capabilities,traffic:trafficService.diagnostics(),sectors:sectorScheduler?.diagnostics()??{enabled:false},noCollisionZones:collisionZones.diagnostics(),players:sessions.size,maxPlayers,tickHz,nearbyLimit,syncRadius:radius,gridCellSize:cellSize,interestIntervalMs:interestMs,candidateBudget,metrics:{...metrics,...networkMetrics.sample(metrics,sessions),eventLoopP95Ms:Math.round(histogram.percentile(95)/1e4)/100}});
  const server=options.plaintext?net.createServer(accept):http.createServer((request,response)=>{
   response.setHeader('Cache-Control','no-store');response.setHeader('X-Content-Type-Options','nosniff');const url=new URL(request.url,'http://localhost');
   if(serveMapContent(content,request,response,url,options.optionalOrder))return;
   if(request.method==='GET'&&(url.pathname==='/servers'||url.pathname==='/players')){
    response.setHeader('Access-Control-Allow-Origin','*');response.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});
-   if(url.pathname==='/servers')response.end(JSON.stringify({servers:servers.map(s=>({...s,healthUrl:'https://'+s.host+':'+s.port+'/health',playersUrl:'https://'+s.host+':'+s.port+'/players',websocketUrl:'wss://'+s.host+':'+s.port+WEBSOCKET_PATH,online:s.id===serverId?true:null,staffOnly:s.id===serverId?staffOnly:null,playerCount:s.id===serverId?sessions.size:null,maxPlayers:s.id===serverId?maxPlayers:null}))}));
+   if(url.pathname==='/servers')response.end(JSON.stringify({servers:servers.map(s=>({...s,healthUrl:'https://'+s.host+':'+s.port+'/health',playersUrl:'https://'+s.host+':'+s.port+'/players',websocketUrl:'wss://'+s.host+':'+s.port+WEBSOCKET_PATH,online:s.id===serverId?true:null,staffOnly:s.id===serverId?staffOnly:null,passwordRequired:s.id===serverId?passwordRequired:null,playerCount:s.id===serverId?sessions.size:null,maxPlayers:s.id===serverId?maxPlayers:null}))}));
    else{const all=publicPlayers(),offset=Math.max(0,Math.min(10000,Number(url.searchParams.get('offset'))||0))|0,limit=Math.max(1,Math.min(500,Number(url.searchParams.get('limit'))||100))|0,players=all.slice(offset,offset+limit);response.end(JSON.stringify({serverId,count:all.length,offset,limit,returned:players.length,maxPlayers,players}));}return;
   }
   if(request.method==='GET'&&(url.pathname==='/'||url.pathname==='/health')){response.writeHead(200,{'Content-Type':'application/json'});response.end(JSON.stringify(healthSnapshot()));}else{response.writeHead(404);response.end();}
