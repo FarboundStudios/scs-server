@@ -1,6 +1,6 @@
 // Shared English connection and moderation messages for the launcher and client.
 /** Refus qui arrêtent les tentatives automatiques (une action du joueur ou de l'équipe est nécessaire). */
-export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','vehicle_not_allowed','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game','steam_required','steam_refused','steam_unavailable','identity_invalid']);
+export const FATAL_REFUSALS = new Set(['banned', 'kicked', 'update_required','staff_only','staff_vehicle_required','vehicle_not_allowed','map_module_mismatch','optional_mods_disabled','optional_order_changed','wrong_game','steam_required','steam_refused','steam_unavailable','identity_invalid','password_required','password_wrong','not_listed']);
 
 const utc = value => {
   const date = new Date(value);
@@ -32,6 +32,10 @@ export function describeRefusal({ code, until, reason } = {}) {
     case 'steam_refused': return 'Steam did not confirm your sign-in for this server. Connect again and sign in once more.';
     case 'steam_unavailable': return 'This server could not reach Steam to confirm your sign-in. Try again in a few minutes.';
     case 'staff_only': return 'This server is restricted to this server’s staff.';
+    case 'password_required': return 'This server needs a password. Ask its owner for it, enter it, then connect again.';
+    case 'password_wrong': return 'Wrong server password. Check it, then connect again.';
+    case 'password_attempts': return 'Too many wrong passwords were sent to this server. Retrying automatically…';
+    case 'not_listed': return 'Only players added by this server’s owner can join.'+(/^[a-f0-9]{64}$/.test(reason??'')?' To be added, send them your fingerprint: '+reason:'');
     case 'staff_vehicle_required': return 'This vehicle is restricted to this server’s staff. Select a truck or a standard escort vehicle before reconnecting.';
     case 'vehicle_not_allowed': return `Your truck or trailer uses a mod this server does not provide.${why} Select a profile without modded vehicles, or ask the server owner to add the mod, then reconnect.`;
     case 'server_busy': return 'Server busy. Retrying automatically…';

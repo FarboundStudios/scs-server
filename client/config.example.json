@@ -3,6 +3,7 @@
   "port": 443,
   "room": "HeavyMP",
   "name": "Player",
+  "password": "",
   "telemetryPort": 34061,
   "monitorPort": 34062,
   "vehiclePort": 34063,

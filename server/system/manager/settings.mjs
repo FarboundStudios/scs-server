@@ -1,12 +1,15 @@
 import {open,lstat,rename,unlink,mkdir} from 'node:fs/promises';
 import {resolve,join} from 'node:path';import {constants} from 'node:fs';
 import {parseEnv} from 'node:util';import {createHash,createHmac,randomBytes} from 'node:crypto';
+import {serverPassword,allowedPlayers,PASSWORD_MASK} from '../access.mjs';
 const number=(key,label,group,min,max,value,step=1)=>({key,label,group,type:'number',min,max,step,default:String(value)});
 const flag=(key,label,group,value)=>({key,label,group,type:'select',options:['true','false'],default:String(value)});
 export const SETTINGS=[
  {key:'ROOM',label:'Room name',group:'Access',type:'text',default:'HeavyMP',pattern:/^[A-Za-z0-9_-]{1,32}$/},
  number('MAX_PLAYERS','Maximum players','Access',2,5000,5000),number('MAX_CONNECTIONS_PER_ADDRESS','Connections per address','Access',0,5000,10),flag('STAFF_ONLY','Staff-only access','Access',false),flag('REQUIRE_SIGNED_IDENTITIES','Require signed identities','Access',false),
  flag('STEAM_REQUIRED','Require a Steam account','Access',false),
+ {key:'SERVER_PASSWORD',label:'Server password',group:'Access',type:'password',default:'',secret:true,parse:serverPassword},
+ {key:'ALLOWED_PLAYERS',label:'Allowed players',group:'Access',type:'list',default:'',parse:value=>allowedPlayers(value).join(',')},
  {key:'DEV_TOOLS',label:'In-game console and developer keys',group:'Access',type:'select',options:['off','staff','all'],default:'off'},
  {key:'MOD_VEHICLE_POLICY',label:'Trucks and trailers from unknown mods',group:'Access',type:'select',options:['kick','replace','off'],default:'kick'},
  {...flag('ALLOW_OPTIONAL_MODS','Allow optional player mods','Access',false),ownerOnly:true},
@@ -25,7 +28,9 @@ export const SETTINGS=[
 ];
 const fields=new Map(SETTINGS.map(s=>[s.key,s]));const digest=b=>createHash('sha256').update(b).digest('hex');
 function failure(code,field){return Object.assign(Error(code),{field});}
-function normalize(s,value){if(!['string','number','boolean'].includes(typeof value))throw failure('invalid_setting',s.key);let v=String(value).trim();if(v.length>80||/[\r\n\x00-\x1f\x7f]/.test(v))throw failure('invalid_setting',s.key);
+function normalize(s,value){if(!['string','number','boolean'].includes(typeof value))throw failure('invalid_setting',s.key);
+ if(s.parse){try{return s.parse(String(value));}catch{throw failure('invalid_setting',s.key);}}
+ let v=String(value).trim();if(v.length>80||/[\r\n\x00-\x1f\x7f]/.test(v))throw failure('invalid_setting',s.key);
  if(s.type==='number'){const n=Number(v);if(!v||!Number.isFinite(n)||n<s.min||n>s.max||s.step===1&&!Number.isInteger(n))throw failure('invalid_setting',s.key);v=String(n);}
  else if(s.options){v=v.toLowerCase();if(s.options.includes('true')&&['0','1'].includes(v))v=v==='1'?'true':'false';if(!s.options.includes(v))throw failure('invalid_setting',s.key);}
  else if(!s.pattern.test(v))throw failure('invalid_setting',s.key);return v;
@@ -46,11 +51,14 @@ export class ManagerSettings{
  async initialize(){if(this.overrides)return;const file=await this.read();this.overrides=new Set(SETTINGS.filter(s=>this.env[s.key]!==undefined&&String(this.env[s.key])!==file.values[s.key]).map(s=>s.key));}
  revision(file){return createHmac('sha256',this.tokenKey).update(file.exists?'1':'0').update(file.bytes).digest('hex');}
  async read(){let handle;try{const stat=await lstat(this.envFile);if(stat.isSymbolicLink()||!stat.isFile()||stat.nlink!==1||stat.size>262144)throw failure('env_unsafe');handle=await open(this.envFile,constants.O_RDONLY|(constants.O_NOFOLLOW??0));const opened=await handle.stat();if(opened.ino!==stat.ino||opened.dev!==stat.dev||opened.nlink!==1)throw failure('env_unsafe');const bytes=await handle.readFile();if(bytes.length>262144)throw failure('env_unsafe');new TextDecoder('utf-8',{fatal:true}).decode(bytes);return {bytes,exists:true,mode:stat.mode&0o777,values:parseEnv(bytes.toString('utf8'))};}catch(e){if(e.code==='ENOENT')return {bytes:Buffer.alloc(0),exists:false,mode:0o600,values:{}};if(e.message.startsWith('env_'))throw e;throw failure('env_unavailable');}finally{await handle?.close();}}
- snapshot(file){const result={revision:this.revision(file),exists:file.exists,fields:SETTINGS.map(s=>{const fileValue=file.values[s.key]??null,effective=this.appliedEnv[s.key]??s.default;return {...s,pattern:undefined,value:fileValue??(this.overrides.has(s.key)?this.env[s.key]:s.default),effective,source:this.overrides.has(s.key)?'environment':fileValue===null?'default':'file',overridden:this.overrides.has(s.key)};})};result.restartRequired=result.fields.some(s=>!s.overridden&&String(s.value)!==String(s.effective));return result;}
+ snapshot(file){const result={revision:this.revision(file),exists:file.exists,fields:SETTINGS.map(s=>{const fileValue=file.values[s.key]??null,effective=this.appliedEnv[s.key]??s.default,value=fileValue??(this.overrides.has(s.key)?this.env[s.key]:s.default);
+  // A secret leaves this class only as "set" or "not set".
+  const shown=v=>s.secret&&v?PASSWORD_MASK:v;
+  return {...s,pattern:undefined,parse:undefined,value:shown(value),effective:shown(effective),pending:String(value)!==String(effective),source:this.overrides.has(s.key)?'environment':fileValue===null?'default':'file',overridden:this.overrides.has(s.key)};})};result.restartRequired=result.fields.some(s=>!s.overridden&&s.pending);return result;}
  async get(){await this.initialize();return this.snapshot(await this.read());}
  async backupValues(){
   const {fields}=await this.get();
-  return Object.fromEntries(fields.filter(field=>!field.overridden).map(field=>[field.key,field.value]));
+  return Object.fromEntries(fields.filter(field=>!field.overridden&&!field.secret).map(field=>[field.key,field.value]));
  }
  async restoreBackupText(values){
   await this.initialize();
@@ -58,7 +66,7 @@ export class ManagerSettings{
   const changes={};
   for(const [key,value]of Object.entries(values)){
    const field=fields.get(key);
-   if(!field)throw failure('invalid_backup');
+   if(!field||field.secret)throw failure('invalid_backup');
    const normalized=normalize(field,value);
    if(!this.overrides.has(key))changes[key]=normalized;
   }

@@ -192,9 +192,11 @@ test('the client asks for the sign-in once, keeps the pass and shows why it stop
  assert.equal(files.length,1);await first.close();await waitFor(()=>!relay.sessions.size);
  const second=await open({ticketProvider});await waitFor(()=>second.status.connected);assert.equal(asked.length,1);await second.close();await waitFor(()=>!relay.sessions.size);
  const without=await open({});await waitFor(()=>without.status.refusal);assert.equal(without.status.refusal.code,'update_required');
- const cancelled=await open({name:'Bob',ticketProvider:async()=>{throw Error('Steam sign-in cancelled.');}});
+ // On the same computer, another name is still the same player, with the same pass.
+ const bob=await open({name:'Bob',ticketProvider});await waitFor(()=>bob.status.connected);assert.equal(asked.length,1);await bob.close();await waitFor(()=>!relay.sessions.size);
+ const cancelled=await open({name:'Bob',identityDirectory:await folder(t),ticketProvider:async()=>{throw Error('Steam sign-in cancelled.');}});
  await waitFor(()=>/did not finish the Steam sign-in.+cancelled/.test(cancelled.status.error));assert.equal(relay.sessions.size,0);
- const wrong=await open({name:'Carol',ticketProvider:async()=>steam.signIn(ID,ELSEWHERE)});
+ const wrong=await open({name:'Carol',identityDirectory:await folder(t),ticketProvider:async()=>steam.signIn(ID,ELSEWHERE)});
  await waitFor(()=>wrong.status.refusal);assert.equal(wrong.status.refusal.code,'steam_refused');
 });
 test('a server that keeps asking opens the browser only once',async t=>{

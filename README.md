@@ -185,6 +185,41 @@ This proves which Steam account a player owns, not that the account owns the
 game: a banned player can still come back with another Steam account. Delete
 `data/steam-pass.key` and restart to make everybody sign in again.
 
+### Who can join
+
+By default, anybody with the address can join. Two optional settings change that,
+under **Settings → Server access** or in `.env`:
+
+- `SERVER_PASSWORD`: players must give this password (6 to 64 characters, without
+  spaces, quotes, `#` or `\`). Choose one that is hard to guess.
+- `ALLOWED_PLAYERS`: up to 200 client fingerprints, separated by commas. For a
+  connected player, copy it from **Players → Moderate**. A player refused because
+  they are not on the list sees their fingerprint and can send it to you. These
+  players get no staff powers.
+
+A player needs **one** of the two: a place on the list, or the password.
+
+| Password | List | Who can join |
+| --- | --- | --- |
+| Not set | Empty | Everybody |
+| Set | Empty | Players with the password |
+| Set | Filled | Listed players without the password, others with it |
+| Not set | Filled | Listed players only |
+
+Staff in `STAFF_IDENTITIES` never need either, and `STAFF_ONLY=true` still keeps
+everybody else out. Bans apply to listed players too. Restart the game server to
+apply a change.
+
+When the server receives many wrong passwords, it limits new attempts for a
+while. This does not affect staff, listed players, or players who already gave
+the right password since the last start.
+
+The password is not included in backup packs: set it again after importing a
+server. Clients older than this feature cannot send a password and are told to
+update, unless they are listed or staff.
+
+With the included client, set `password` in `client/config.json`.
+
 ## Launcher discovery
 
 A launcher adds this instance using the Manager's public HTTPS address. The

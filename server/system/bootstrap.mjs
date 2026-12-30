@@ -9,7 +9,7 @@ import {trafficCoordinationSettings} from './traffic-native.mjs';
 import {readServerAsset} from './runtime-assets.mjs';
 import {loadZoneCatalogue,parseZoneCatalogue} from './no-collision-zones.mjs';
 import {zoneSetting} from '../shared/no-collision-zones.mjs';
-import {staffOnlySetting,staffIdentities} from './access.mjs';
+import {staffOnlySetting,staffIdentities,createAdmission} from './access.mjs';
 import {steamOrigins,steamPassKey} from './steam-accounts.mjs';
 import {publicAddresses,signedIdentitiesSetting} from './player-identity.mjs';
 import {collisionSetting} from '../shared/collisions.mjs';
@@ -53,6 +53,7 @@ export async function prepareServer(env = process.env, log = console.log, servic
   const localStaff=staffIdentities(env.STAFF_IDENTITIES);
   if(staffOnly&&!localStaff.length)throw Error('STAFF_ONLY requires at least one fingerprint in STAFF_IDENTITIES.');
   const steam=steamRequired?{origins:steamOrigins(env,publicHost,publicPort),key:await steamPassKey(directory)}:null;
+  const admission=createAdmission({password:env.SERVER_PASSWORD,players:env.ALLOWED_PLAYERS});
   const worldPath=join(directory,'world.json');
   if(!await exists(worldPath))await writeFile(worldPath,JSON.stringify({epoch:Date.now(),minutes:720})+'\n',{flag:'wx',mode:0o600});
   const savedWorld=JSON.parse(await readFile(worldPath,'utf8'));
@@ -90,5 +91,5 @@ export async function prepareServer(env = process.env, log = console.log, servic
   log('Non-collision zones: '+(noCollisionZonesEnabled?zoneCatalogue.zones.length+' automatic zones.':'disabled.'));
   const vehiclePolicy=await buildVehiclePolicy({mode:vehiclePolicySetting(env.MOD_VEHICLE_POLICY),game:gameFromEnv(env).id,addons:content===null?{paths:new Set(),complete:true}:content.vehicleDefinitions??{paths:new Set(),complete:false},optionalMods:optionalModsEnabled(env),log});
   const traffic={...trafficSettings(env),...trafficCoordinationSettings(env),...sectorSettings(env)};log(traffic.trafficEnabled?'Traffic: native ETS2 AI with server-coordinated proximity groups.':'Traffic: disabled.');
-  return { ...traffic,vehiclePolicy,noCollisionZonesEnabled,zoneCatalogue,localStaff,steam,publicAddresses:publicAddresses(env,publicHost,publicPort),requireSignedIdentities:signedIdentitiesSetting(env.REQUIRE_SIGNED_IDENTITIES),allowOptionalMods:optionalModsEnabled(env),game:gameFromEnv(env).id,optionalOrder,dataDirectory:directory,dispatchDatabase:join(directory,'missions.sqlite'),staffOnly,collisions:collisionSetting(env.PLAYER_COLLISIONS),devTools:devToolsSetting(env.DEV_TOOLS),depots,host: env.HOST ?? '0.0.0.0', port: listenPort, room, maxPlayers,maxConnectionsPerAddress:Number(env.MAX_CONNECTIONS_PER_ADDRESS??10),nearbyLimit:Number(env.MAX_NEARBY_PLAYERS??32),radius:Number(env.SYNC_RADIUS??1000),tickHz:Number(env.TICK_HZ??20),cellSize:Number(env.GRID_CELL_SIZE??250),interestMs:Number(env.INTEREST_INTERVAL_MS??200),candidateBudget:Number(env.INTEREST_CANDIDATE_BUDGET??512),chatRadius:Number(env.LOCAL_CHAT_RADIUS??500),globalChatRate:Number(env.GLOBAL_CHAT_RATE??6),maxConfigBytes:Number(env.MAX_CONFIG_MB??512)*1024*1024,world,servers,serverId,content,addonsReport,persistWorld,vtcs,persistVtcs };
+  return { ...traffic,vehiclePolicy,noCollisionZonesEnabled,zoneCatalogue,localStaff,steam,publicAddresses:publicAddresses(env,publicHost,publicPort),requireSignedIdentities:signedIdentitiesSetting(env.REQUIRE_SIGNED_IDENTITIES),admission,allowOptionalMods:optionalModsEnabled(env),game:gameFromEnv(env).id,optionalOrder,dataDirectory:directory,dispatchDatabase:join(directory,'missions.sqlite'),staffOnly,collisions:collisionSetting(env.PLAYER_COLLISIONS),devTools:devToolsSetting(env.DEV_TOOLS),depots,host: env.HOST ?? '0.0.0.0', port: listenPort, room, maxPlayers,maxConnectionsPerAddress:Number(env.MAX_CONNECTIONS_PER_ADDRESS??10),nearbyLimit:Number(env.MAX_NEARBY_PLAYERS??32),radius:Number(env.SYNC_RADIUS??1000),tickHz:Number(env.TICK_HZ??20),cellSize:Number(env.GRID_CELL_SIZE??250),interestMs:Number(env.INTEREST_INTERVAL_MS??200),candidateBudget:Number(env.INTEREST_CANDIDATE_BUDGET??512),chatRadius:Number(env.LOCAL_CHAT_RADIUS??500),globalChatRate:Number(env.GLOBAL_CHAT_RATE??6),maxConfigBytes:Number(env.MAX_CONFIG_MB??512)*1024*1024,world,servers,serverId,content,addonsReport,persistWorld,vtcs,persistVtcs };
 }
