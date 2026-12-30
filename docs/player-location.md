@@ -56,8 +56,8 @@ GET https://server.example.org/players?limit=500&offset=0
 `position` and `truck` can be `null`. The route returns HTTP 503 while the game
 is stopped. Poll every few seconds at most.
 
-- `id` is a **random session ID**: it changes at every connection. This server
-  edition does not provide a SteamID.
+- `id` is a **random session ID**: it changes at every connection. The list
+  never includes a SteamID, even if the server requires a Steam account.
 - `name` is chosen by the player's client. It is **not proof of identity**, and
   the same name can exist on different servers.
 
