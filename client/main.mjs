@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { resolve,dirname } from 'node:path';
 import { createClient } from './client.mjs';
+import { steamSignIn } from './steam.mjs';
 
 try {
   const configPath = resolve(process.argv[2] ?? 'client/config.json');
   const config = JSON.parse(readFileSync(configPath, 'utf8').replace(/^\uFEFF/, ''));
-  const client = await createClient({...config,identityDirectory:dirname(configPath)});
+  const client = await createClient({...config,identityDirectory:dirname(configPath),
+    ticketProvider:server=>steamSignIn(server,{open:url=>console.log('This server needs your Steam account. Open this address in your browser:\n'+url)})});
   console.log(`HeavyMP · ${config.name} · local monitor: http://127.0.0.1:${client.monitorAddress?.port ?? 34062}`);
   console.log('HeavyMP network service is running.');
   let lastSummary = '';

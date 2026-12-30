@@ -148,6 +148,27 @@ fingerprint in `STAFF_IDENTITIES` or in `missionCreators` for Mission Creator.
 Keep the private identity file. Persistent game moderation applies to a
 client identity. Players who create a different identity have a new one.
 
+### Require a Steam account
+
+Set `STEAM_REQUIRED=true`, or **Require a Steam account** in the Manager, to make
+bans and mutes also follow the player's Steam account. The server needs the
+address players use in `MANAGER_PUBLIC_URL` or `PUBLIC_HOST`.
+
+- Players sign in with Steam in their browser the first time they join, and
+  again every 30 days. A launcher without support for this cannot join.
+- The server asks Steam itself to confirm each sign-in. It needs no API key and
+  never sees a password. If Steam does not answer, players who signed in during
+  the last 30 days can still join.
+- A ban from **Players** covers the client fingerprint and the Steam account. In
+  **Moderation** you can also type a SteamID64.
+- Only the Manager shows SteamIDs. Other players never see them.
+- Missions are saved for the Steam account. Those a player started before you
+  turned this on are kept, and come back if you turn it off.
+
+This proves which Steam account a player owns, not that the account owns the
+game: a banned player can still come back with another Steam account. Delete
+`data/steam-pass.key` and restart to make everybody sign in again.
+
 ## Launcher discovery
 
 A launcher adds this instance using the Manager's public HTTPS address. The
