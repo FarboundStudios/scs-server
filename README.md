@@ -196,6 +196,8 @@ under **Settings → Server access** or in `.env`:
   connected player, copy it from **Players → Moderate**. A player refused because
   they are not on the list sees their fingerprint and can send it to you. These
   players get no staff powers.
+  When `PUBLIC_HOST` or `MANAGER_PUBLIC_URL` is set, a place on the list only
+  works through that address.
 
 A player needs **one** of the two: a place on the list, or the password.
 
