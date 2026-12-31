@@ -26,6 +26,8 @@ export class ManagerOperations{
   this.lock.blocked=()=>this.automation.executing;
   try{this.guidance=new ManagerGuidance({directory:join(this.root,'guidance'),...common,settings:this.settings,operations:this});await this.guidance.open();}catch{this.guidance=null;this.logs.record('Guided setup unavailable: existing state was preserved. Check Manager storage permissions.','warn','manager');}
   this.rulesSync=()=>{void this.supervisor.command('rules',{rules:this.moderation.rules}).catch(()=>this.logs.record('Local moderation synchronization pending.','warn','manager'));};this.supervisor.on('ready',this.rulesSync);
+  // The operator API of the game process asks here: only the Manager writes its rules.
+  this.onRules=(change,reply)=>{Promise.resolve(change?this.moderation.change(change):{rules:this.moderation.get().rules}).then(result=>reply({result}),error=>reply({error:error.message}));};this.supervisor.on('rules',this.onRules);
  }
  async scripts() {
   const { modules, settings, truncated } = await readInstanceModules(this.directory,this.env);
@@ -54,7 +56,11 @@ export class ManagerOperations{
    return { ok: true };
   });
  }
+ async jobs(){
+  if(this.supervisor.state!=='running')return {running:false,enabled:false,jobs:[]};
+  return {running:true,...await this.supervisor.command('jobs',{limit:200})};
+ }
  async audit(){const directory=this.logs.directory??join(this.root,'logs'),entries=[];for(const name of ['audit.jsonl.1','audit.jsonl'])try{const file=join(directory,name),s=await lstat(file);if(!s.isFile()||s.isSymbolicLink()||s.size>3*1024*1024)continue;for(const line of (await readFile(file,'utf8')).split('\n')){try{entries.push(JSON.parse(line));}catch{}}}catch(e){if(e.code!=='ENOENT')throw e;}return {entries:entries.slice(-500).reverse()};}
  async diagnostics(){let storage=null;try{const s=await statfs(this.directory);storage={freeBytes:Number(s.bavail)*Number(s.bsize),totalBytes:Number(s.blocks)*Number(s.bsize)};}catch{}const s=this.supervisor.status();return {node:process.versions.node,platform:process.platform,storage,managerMemoryMb:s.managerMemoryMb,droppedLogs:s.droppedLogs,droppedChat:this.chat.dropped,performanceSamples:s.history.length,uptimeSeconds:Math.floor(process.uptime()),timestamp:new Date().toISOString()};}
- async close(){if(this.onLog)this.logs.off('entry',this.onLog);if(this.rulesSync)this.supervisor.off('ready',this.rulesSync);await this.automation?.close();await this.lock.tail;await this.chat?.close();}
+ async close(){if(this.onLog)this.logs.off('entry',this.onLog);if(this.rulesSync)this.supervisor.off('ready',this.rulesSync);if(this.onRules)this.supervisor.off('rules',this.onRules);await this.automation?.close();await this.lock.tail;await this.chat?.close();}
 }

@@ -6,7 +6,7 @@ export const PROFILES=[
  {id:'convoy',title:'Convoy event',description:'Public access with player collisions and AI traffic disabled. Existing missions and addons are preserved.',values:{STAFF_ONLY:'false',PLAYER_COLLISIONS:'false',TRAFFIC_ENABLED:'false',TICK_HZ:'20'}},
  {id:'development',title:'Staff development',description:'Only verified configured staff clients can join. This is not a private invitation list for ordinary community members.',values:{STAFF_ONLY:'true',TRAFFIC_ENABLED:'false',TICK_HZ:'20'}}
 ];
-export const BASIC_SETTINGS=['MAX_PLAYERS','STAFF_ONLY','DEV_TOOLS','PLAYER_COLLISIONS','NO_COLLISION_ZONES_ENABLED','TRAFFIC_ENABLED','TRAFFIC_MAX_VEHICLES','TIME_SCALE','LOCAL_CHAT_RADIUS'];
+export const BASIC_SETTINGS=['MAX_PLAYERS','STAFF_ONLY','SERVER_PASSWORD','ALLOWED_PLAYERS','DEV_TOOLS','PLAYER_COLLISIONS','NO_COLLISION_ZONES_ENABLED','TRAFFIC_ENABLED','TRAFFIC_MAX_VEHICLES','TIME_SCALE','JOB_REPORTS','LOCAL_CHAT_RADIUS','TIME_WEATHER_COMMANDS','FIX_COMMAND'];
 export const SEARCH_INTENTS=[
  {id:'intent:public',title:'Let community members join',description:'Open the access setting. Review staff-only access before saving.',terms:'public private access staff join members',page:'settings',key:'STAFF_ONLY'},
  {id:'intent:slots',title:'Change the player limit',description:'Configure how many players can join, within your hosting allowance.',terms:'slots capacity players limit',page:'settings',key:'MAX_PLAYERS'},
@@ -39,7 +39,7 @@ export function adviceModel({status,context={},logs=[],setup,now=Date.now()}){
  else if(['starting','stopping'].includes(status?.state))add('transition',2,'A server operation is in progress','Wait for the current operation to finish.','console',{state:status.state});
  if(setup&&!setup.completedAt)add('setup',1,setup.startedAt?'Continue your first setup':'Prepare your community','Review access, choose a profile and finish the first-use checklist.','help',{step:setup.step??0});
  if(status?.state==='running'&&!fresh)add('stale',1,'Live measurements are unavailable','The game process is running, but its latest measurements are missing or older than ten seconds. Check the connection before changing settings.','performance',{sampledAt:status?.sampledAt??null});
- if(context.settings?.restartRequired)add('pending',1,'Saved settings are waiting for a restart','Your saved configuration differs from the running game. Choose a quiet time to restart; connected players will disconnect.','settings',{keys:context.settings.fields.filter(f=>!f.overridden&&String(f.value)!==String(f.effective)).map(f=>f.key)});
+ if(context.settings?.restartRequired)add('pending',1,'Saved settings are waiting for a restart','Your saved configuration differs from the running game. Choose a quiet time to restart; connected players will disconnect.','settings',{keys:context.settings.fields.filter(f=>!f.overridden&&(f.pending??String(f.value)!==String(f.effective))).map(f=>f.key)});
  if(fresh){
   const recent=(status.history??[]).filter(p=>Number.isFinite(p.at)&&now-p.at>=-1000&&now-p.at<120000).slice(-12);
   const budget=Number.isFinite(h.tickHz)&&h.tickHz>0?1000/h.tickHz:null;

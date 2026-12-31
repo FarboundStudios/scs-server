@@ -138,7 +138,7 @@ export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,s
   }
   if(req.method==='GET'&&url.pathname==='/manager/api/guidance'){if(!operations?.guidance)return json(res,503,{error:'guidance_unavailable'});if(url.searchParams.get('refresh')==='1'&&Date.now()-(operations.guidance.context?.at??0)>5000)operations.guidance.invalidate();return json(res,200,await operations.guidance.view(session.profile.steamId));}
   if(req.method==='GET'&&operations){
-   const routes={scripts:()=>operations.scripts(),addons:()=>operations.addons.get(),backups:()=>operations.backups.list(),automation:()=>operations.automation.get(),moderation:()=>operations.moderation.get(),audit:()=>operations.audit(),diagnostics:()=>operations.diagnostics(),chat:()=>operations.chat.query(Object.fromEntries(url.searchParams))};
+   const routes={scripts:()=>operations.scripts(),addons:()=>operations.addons.get(),backups:()=>operations.backups.list(),automation:()=>operations.automation.get(),moderation:()=>operations.moderation.get(),audit:()=>operations.audit(),jobs:()=>operations.jobs(),diagnostics:()=>operations.diagnostics(),chat:()=>operations.chat.query(Object.fromEntries(url.searchParams))};
    if(Object.hasOwn(routes,route))return json(res,200,await routes[route]());
   }
   if(req.method==='GET'&&url.pathname==='/manager/api/logs'){const after=Number(url.searchParams.get('after')??0);return json(res,200,{entries:logs.since(Number.isSafeInteger(after)?after:0),dropped:logs.dropped});}
@@ -311,7 +311,9 @@ export async function createManagerHttp({updater=null,host='0.0.0.0',port,auth,s
    });})().catch(()=>socket.destroy());return;
   }
   if(req.url!=='/heavymp'||supervisor.state!=='running'||!supervisor.port){socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');return;}
-  const upstream=http.request({host:'127.0.0.1',port:supervisor.port,path:req.url,method:req.method,headers:req.headers});
+  // The game process limits connections per address, so it has to know who this one is from.
+  const forwarded=[req.headers['x-forwarded-for'],req.socket.remoteAddress].filter(Boolean).join(', ');
+  const upstream=http.request({host:'127.0.0.1',port:supervisor.port,path:req.url,method:req.method,headers:{...req.headers,'x-forwarded-for':forwarded}});
   upstream.on('upgrade',(reply,remote,remoteHead)=>{socket.write('HTTP/1.1 101 Switching Protocols\r\n'+reply.rawHeaders.reduce((s,v,i)=>s+(i%2?v+'\r\n':v+': '),'')+'\r\n');if(remoteHead.length)socket.write(remoteHead);if(head.length)remote.write(head);remote.pipe(socket).pipe(remote);remote.on('error',()=>socket.destroy());socket.on('error',()=>remote.destroy());socket.on('close',()=>remote.destroy());});
   upstream.on('response',reply=>{reply.resume();socket.end('HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n');});upstream.on('error',()=>socket.destroy());socket.on('close',()=>upstream.destroy());upstream.end();
  });

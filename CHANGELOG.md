@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- A malformed vehicle or trailer configuration no longer stops the server. A message that cannot be handled now closes only the connection it came from.
+- `MAX_CONNECTIONS_PER_ADDRESS` (default `10`, `0` for no limit, also in the Manager settings) limits the open connections of one internet address, and how fast it can open new ones. Reverse proxies must send `X-Forwarded-For`; private addresses are not limited.
+- Missions keep working when their storage is full: the oldest events, remembered requests and unused missions make room. Deliveries under way are kept.
+- Players sign every connection with a key that never leaves their computer, instead of sending a secret token that any server they join could use in their name, even as staff. Older clients still work. The old fingerprint is linked to the key the first time an updated client joins, so staff access, bans, missions and VTCs stay, and the token alone is refused from then on. `REQUIRE_SIGNED_IDENTITIES=true` (default `false`, also in the Manager settings) refuses tokens altogether.
+- A player keeps the same identity after changing their name. Before, a new name was a new player, so bans and mutes no longer applied. A launcher can pass `identityAccount` (for example the SteamID) to keep one identity for each account on a shared computer.
+- Update `ws` to 8.23.4, which fixes a memory exhaustion issue (GHSA-37g9-w4hg-h9qr).
+
 ## 1.1.4 - 2026-12-17
 
 ### Added

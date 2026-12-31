@@ -141,12 +141,28 @@ Use the following format, with your SteamID64 and display name. You can add an
 Players connect directly to this instance through a compatible client. Chat,
 VTC, missions and phone numbers use local storage.
 
-A compatible client persists a private token. To get its public fingerprint
-with the included client, configure `client/config.json` from
+A compatible client keeps a private key and signs every connection with it. The
+signature is only valid for that connection and that server address, and the key
+never leaves the player's computer. To get its public fingerprint with the
+included client, configure `client/config.json` from
 `client/config.example.json`, then run `npm run client:fingerprint`. Use that
 fingerprint in `STAFF_IDENTITIES` or in `missionCreators` for Mission Creator.
 Keep the private identity file. Persistent game moderation applies to a
-client identity. Players who create a different identity have a new one.
+client identity, whatever name the player uses. Players who create a different
+identity have a new one.
+
+Clients up to 1.1.4 send a private token instead, and any server they join could
+use it in their name. When one of those players returns with an updated client,
+the server links the old fingerprint to the new key: staff access, bans,
+missions and VTCs stay, and the token alone is refused from then on. To finish
+the change:
+
+1. Ask your staff to update first, and put their new fingerprints in
+   `STAFF_IDENTITIES`. A new fingerprint never works with a token.
+2. Set `PUBLIC_HOST` or `MANAGER_PUBLIC_URL` to the address players use. Staff
+   who join through another public address get no staff powers.
+3. Once your players have updated, set `REQUIRE_SIGNED_IDENTITIES=true`. Tokens
+   are refused, and no more old fingerprints are linked.
 
 ### Require a Steam account
 
@@ -169,6 +185,43 @@ This proves which Steam account a player owns, not that the account owns the
 game: a banned player can still come back with another Steam account. Delete
 `data/steam-pass.key` and restart to make everybody sign in again.
 
+### Who can join
+
+By default, anybody with the address can join. Two optional settings change that,
+under **Settings → Server access** or in `.env`:
+
+- `SERVER_PASSWORD`: players must give this password (6 to 64 characters, without
+  spaces, quotes, `#` or `\`). Choose one that is hard to guess.
+- `ALLOWED_PLAYERS`: up to 200 client fingerprints, separated by commas. For a
+  connected player, copy it from **Players → Moderate**. A player refused because
+  they are not on the list sees their fingerprint and can send it to you. These
+  players get no staff powers.
+  When `PUBLIC_HOST` or `MANAGER_PUBLIC_URL` is set, a place on the list only
+  works through that address.
+
+A player needs **one** of the two: a place on the list, or the password.
+
+| Password | List | Who can join |
+| --- | --- | --- |
+| Not set | Empty | Everybody |
+| Set | Empty | Players with the password |
+| Set | Filled | Listed players without the password, others with it |
+| Not set | Filled | Listed players only |
+
+Staff in `STAFF_IDENTITIES` never need either, and `STAFF_ONLY=true` still keeps
+everybody else out. Bans apply to listed players too. Restart the game server to
+apply a change.
+
+When the server receives many wrong passwords, it limits new attempts for a
+while. This does not affect staff, listed players, or players who already gave
+the right password since the last start.
+
+The password is not included in backup packs: set it again after importing a
+server. Clients older than this feature cannot send a password and are told to
+update, unless they are listed or staff.
+
+With the included client, set `password` in `client/config.json`.
+
 ## Launcher discovery
 
 A launcher adds this instance using the Manager's public HTTPS address. The
@@ -176,6 +229,9 @@ API describes one instance and stays available while the game is stopped.
 See [the discovery API and integration example](docs/discovery.md).
 To find which server a player is connected to (tools, bots, your own API), see
 [where is a player connected?](docs/player-location.md).
+To run the server from a hosting panel or a bot on the same machine (players,
+deliveries, announcements, kicks, bans and mutes), see
+[the operator API](docs/operator-api.md).
 
 Players using Steam’s `-homedir` option or a relocated HeavyMP cache need a
 launcher release that includes the compatible ETS2 bridge. If a player sees a
@@ -205,6 +261,13 @@ endpoint reports stopped instances with HTTP 200.
   the participating instances.
 - Add scripts under `scripts/<name>/` and manage them in **Scripts**. The
   built-in chat, phone, mission example and hello module are included.
+- Turn on **Keep finished jobs** in **Settings → World & collisions** (or set
+  `JOB_REPORTS=true`) to save every job players finish, with the kilometres
+  driven, and read them on the **Jobs** page. It is off by default. See
+  [finished jobs](docs/job-reports.md).
+- `TIME_WEATHER_COMMANDS` and `FIX_COMMAND` choose who may use the `/time`,
+  `/weather` and `/fix` chat commands: `all` (default), `staff` (in-game staff
+  from `STAFF_IDENTITIES`) or `off`.
 - Use the Manager for the console, player list, live map, settings, backups,
   schedules, logs and moderation. The operator CLI is also available via
   `npm run console -- help`.

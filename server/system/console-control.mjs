@@ -11,14 +11,16 @@ export async function readControl(directory){const text=await readFile(consoleDe
 
 // A separate panel command is a shell process, not the game's stdin. This
 // authenticated loopback-only bridge lets that process reach the running relay.
-export async function createConsoleControl(relay,{directory=process.env.DATA_DIR??'./data'}={}){
+// `api` answers /v1/ (operator-api.mjs). The other paths belong to the console command.
+export async function createConsoleControl(relay,{directory=process.env.DATA_DIR??'./data',token=randomBytes(32).toString('hex'),port=0,api=null}={}){
  directory=resolve(directory);await mkdir(directory,{recursive:true,mode:0o700});
  try{const previous=await readControl(directory);const r=await fetch(`http://127.0.0.1:${previous.port}/health`,{headers:{authorization:'Bearer '+previous.token},signal:AbortSignal.timeout(800),redirect:'error'});if(r.ok)throw Object.assign(Error('A console is already active in this DATA_DIR.'),{code:'CONSOLE_ACTIVE'});}catch(error){if(error.code==='CONSOLE_ACTIVE')throw error;}
- const token=randomBytes(32).toString('hex'),expected=Buffer.from('Bearer '+token);
+ const expected=Buffer.from('Bearer '+token);
  const server=http.createServer(async(req,res)=>{
   const reply=(status,body)=>{if(!res.destroyed){res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(body));}};
-  const auth=Buffer.from(req.headers.authorization??'');
-  if(auth.length!==expected.length||!timingSafeEqual(auth,expected)){reply(401,{ok:false,error:'Unauthorized'});req.resume();return;}
+  const auth=Buffer.from(req.headers.authorization??''),authorized=auth.length===expected.length&&timingSafeEqual(auth,expected);
+  if(api&&req.url.startsWith('/v1/')){void api(req,res,authorized);return;}
+  if(!authorized){reply(401,{ok:false,error:'Unauthorized'});req.resume();return;}
   if(req.method==='GET'&&req.url==='/health'){reply(200,{ok:true});return;}
   if(req.method!=='POST'||!['/announce','/fake-call','/missions-debug'].includes(req.url)){reply(404,{ok:false,error:'Not found'});req.resume();return;}
   try{
@@ -32,7 +34,7 @@ export async function createConsoleControl(relay,{directory=process.env.DATA_DIR
   }catch{reply(400,{ok:false,error:'Announcement failed or request is invalid.'});}
  });
  server.requestTimeout=3000;server.headersTimeout=5000;
- await new Promise((done,fail)=>{server.once('error',fail);server.listen(0,'127.0.0.1',done);});
+ await new Promise((done,fail)=>{server.once('error',fail);server.listen(port,'127.0.0.1',done);});
  const path=consoleDescriptor(directory),temp=path+'.'+token.slice(0,12)+'.tmp';
  try{await writeFile(temp,JSON.stringify({schema:1,host:'127.0.0.1',port:server.address().port,token,pid:process.pid}),{mode:0o600,flag:'wx'});await rename(temp,path);await chmod(path,0o600);}catch(error){await new Promise(r=>server.close(r));await unlink(temp).catch(()=>{});throw error;}
  return {address:server.address(),async close(){const closed=new Promise(r=>server.close(r));server.closeAllConnections();await closed;try{const current=await readControl(directory);if(current.token===token)await unlink(path);}catch{/* Already removed or replaced. */}}};
